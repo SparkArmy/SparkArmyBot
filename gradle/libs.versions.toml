@@ -1,16 +1,16 @@
 [versions]
-jda-core = "6.7.0"
-jda-freya-bc = "3.4.0"
-postgres = "42.7.14"
+jda-core = "6.8.0"
+jda-freya-bc = "3.5.0"
+postgres = "42.7.15"
 hikari = "7.1.0"
 aedile = "3.0.4"
-kotlin-bom = "2.4.21"
+kotlin-bom = "2.5.0"
 data-caffeine = "3.3.1"
-flyway = "13.10.0"
-exposed-bom = "1.5.1"
-logback-classic = "1.6.5"
+flyway = "13.15.0"
+exposed-bom = "1.6.1"
+logback-classic = "1.6.10"
 slf4j-api = "2.0.20"
-kotlin-logging-jvm = "8.0.4"
+kotlin-logging-jvm = "8.0.7"
 
 
 [libraries]
@@ -34,7 +34,6 @@ data-exposed-dao = { module = "org.jetbrains.exposed:exposed-dao" }
 data-exposed-jdbc = { module = "org.jetbrains.exposed:exposed-jdbc" }
 data-exposed-json = { module = "org.jetbrains.exposed:exposed-json" }
 data-exposed-kotlin-datetime = { module = "org.jetbrains.exposed:exposed-kotlin-datetime" }
-
 logging-logback-classic = { module = "ch.qos.logback:logback-classic", version.ref = "logback-classic" }
 logging-slf4j-api = { module = "org.slf4j:slf4j-api", version.ref = "slf4j-api" }
 logging-kotlin-logging-jvm = { module = "io.github.oshai:kotlin-logging-jvm", version.ref = "kotlin-logging-jvm" }

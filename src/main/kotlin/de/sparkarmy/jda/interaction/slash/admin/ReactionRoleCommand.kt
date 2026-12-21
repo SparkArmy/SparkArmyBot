@@ -1,34 +1,37 @@
 package de.sparkarmy.jda.interaction.slash.admin
 
 import de.sparkarmy.database.entity.Guild
-import de.sparkarmy.database.entity.ReactionRole
 import de.sparkarmy.database.table.Guilds
-import de.sparkarmy.database.table.ReactionRoles
+import de.sparkarmy.jda.interaction.slash.admin.util.ReactionRoleLocalization
 import de.sparkarmy.jda.interaction.slash.admin.util.ReactionRoleManager
+import de.sparkarmy.jda.interaction.slash.admin.util.parseMessageId
 import de.sparkarmy.model.GuildFeature
-import dev.freya02.botcommands.jda.ktx.coroutines.await
+import dev.freya02.botcommands.jda.ktx.components.TextInput
 import dev.freya02.botcommands.jda.ktx.messages.MessageCreate
 import io.github.freya022.botcommands.api.commands.annotations.Command
 import io.github.freya022.botcommands.api.commands.application.provider.GuildApplicationCommandManager
 import io.github.freya022.botcommands.api.commands.application.provider.GuildApplicationCommandProvider
 import io.github.freya022.botcommands.api.commands.application.slash.GuildSlashEvent
 import io.github.freya022.botcommands.api.core.service.annotations.BService
-import io.github.freya022.botcommands.api.localization.Localization
 import io.github.freya022.botcommands.api.localization.annotations.LocalizationBundle
 import io.github.freya022.botcommands.api.localization.context.AppLocalizationContext
-import io.github.freya022.botcommands.api.localization.context.sendLocalized
+import io.github.freya022.botcommands.api.localization.context.replyLocalizedEphemeral
+import io.github.freya022.botcommands.api.modals.Modals
+import io.github.freya022.botcommands.api.modals.create
+import kotlinx.coroutines.CancellationException
 import net.dv8tion.jda.api.Permission
+import net.dv8tion.jda.api.components.selections.EntitySelectMenu
+import net.dv8tion.jda.api.components.textinput.TextInputStyle
 import net.dv8tion.jda.api.entities.Role
 import org.jetbrains.exposed.v1.core.eq
-import org.jetbrains.exposed.v1.jdbc.transactions.suspendTransaction
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import java.awt.Color
-import net.dv8tion.jda.api.entities.Guild as JDAGuild
 
 @Command
 @BService
 class ReactionRoleCommand(
-    private val manager: ReactionRoleManager
+    private val manager: ReactionRoleManager,
+    private val modals: Modals
 ) : GuildApplicationCommandProvider {
 
     override fun declareGuildApplicationCommands(manager: GuildApplicationCommandManager) {
@@ -43,16 +46,18 @@ class ReactionRoleCommand(
 
             subcommand("create", ::create) {
                 customOption("localizationContext")
-                option("emoji") { }
-                option("role") { }
-                option("message") { }
-                option("description") { }
-                option("buttonText") { }
             }
 
             subcommand("delete", ::delete) {
                 option("message") { }
                 option("role") { }
+                customOption("localizationContext")
+            }
+
+            subcommand("edit", ::edit) {
+                option("message") { }
+                option("role") { }
+                customOption("localizationContext")
             }
 
             subcommand("list", ::list) {
@@ -62,73 +67,121 @@ class ReactionRoleCommand(
         }
     }
 
-    suspend fun create(
+    fun create(
         event: GuildSlashEvent,
-        @LocalizationBundle("EventMessages", prefix = "reactionrole") localizationContext: AppLocalizationContext,
-        emoji: String?,
-        role: Role,
-        message: String? = null,
-        description: String? = null,
-        buttonText: String? = null
+        @LocalizationBundle("EventMessages") localizationContext: AppLocalizationContext
     ) {
         val member = event.member
         if (!member.hasPermission(Permission.MANAGE_ROLES)) {
-            event.replyUser("reactionrole.permission_denied").queue()
+            event.replyLocalizedEphemeral(localizationContext, "reactionrole.permission_denied")
             return
         }
 
-        val guild = event.guild
-        guild.getRoleById(role.idLong) ?: run {
-            event.replyUser("reactionrole.role_not_found").setEphemeral(true).queue()
-            return
-        }
-
-        val (_, messageId) = if (message != null) {
-            val messageId = parseMessageId(message) ?: run {
-                event.replyUser("reactionrole.message_id_parse_failed").setEphemeral(true).queue()
-                return
+        val modal = modals.create(localizationContext.localizeUser("reactionrole.create_modal_title")) {
+            label(localizationContext.localizeUser("reactionrole.create_label_title")) {
+                child = TextInput(
+                    "title", TextInputStyle.SHORT, isRequired = true,
+                    placeholder = localizationContext.localizeUser("reactionrole.create_placeholder_title")
+                ) { }
             }
-            val channelId = getChannelIdForMessage(guild, messageId) ?: run {
-                event.replyUser("reactionrole.message_not_found").setEphemeral(true).queue()
-                return
+            label(localizationContext.localizeUser("reactionrole.create_label_description")) {
+                child = TextInput(
+                    "description", TextInputStyle.PARAGRAPH, isRequired = false,
+                    placeholder = localizationContext.localizeUser("reactionrole.create_placeholder_description")
+                ) { }
             }
-            channelId to messageId
-        } else {
-            val sent = event.channel.sendLocalized(localizationContext, "create").await()
-            sent.channelId to sent.idLong
+            label(
+                localizationContext.localizeUser("reactionrole.create_label_roles"), -1, null,
+                EntitySelectMenu.create("roles", EntitySelectMenu.SelectTarget.ROLE)
+                    .setRequiredRange(1, 10).build()
+            )
+            label(
+                localizationContext.localizeUser("reactionrole.create_label_channels"), -1, null,
+                EntitySelectMenu.create("channels", EntitySelectMenu.SelectTarget.CHANNEL)
+                    .setRequiredRange(1, 25).build()
+            )
+            bindTo("ReactionRole: create")
         }
-
-        manager.createReactionRole(guild, messageId, event.channelIdLong, role.idLong, emoji, description, buttonText)
-        event.replyUser("reactionrole.created").setEphemeral(true).queue()
+        event.replyModal(modal).queue()
     }
 
     suspend fun delete(
         event: GuildSlashEvent,
         message: String,
         role: Role,
+        @LocalizationBundle("EventMessages") localizationContext: AppLocalizationContext
     ) {
         val member = event.member
         if (!member.hasPermission(Permission.MANAGE_ROLES)) {
-            event.replyUser("reactionrole.permission_denied").setEphemeral(true).queue()
+            event.replyLocalizedEphemeral(localizationContext, "reactionrole.permission_denied").queue()
             return
         }
 
-        val messageId = parseMessageId(message) ?: run {
-            event.replyUser("reactionrole.message_id_parse_failed").setEphemeral(true).queue()
+        val messageId = message.parseMessageId() ?: run {
+            event.replyLocalizedEphemeral(localizationContext, "reactionrole.message_id_parse_failed")
             return
         }
 
         try {
-            val deleted = manager.deleteReactionRole(event.guild.idLong, messageId, role.idLong)
+            val deleted = manager.removeReactionRole(event.guild.idLong, messageId, role.idLong)
             if (deleted) {
-                event.replyUser("reactionrole.deleted").setEphemeral(true).queue()
+                event.replyLocalizedEphemeral(localizationContext, "reactionrole.deleted")
             } else {
-                event.replyUser("reactionrole.not_found_combo").setEphemeral(true).queue()
+                event.replyLocalizedEphemeral(localizationContext, "reactionrole.not_found_combo")
             }
         } catch (e: Exception) {
-            event.replyUser("reactionrole.delete_error", Localization.Entry("error", e.message ?: ""))
-                .setEphemeral(true).queue()
+            if (e is CancellationException) throw e
+            event.replyLocalizedEphemeral(localizationContext, "reactionrole.delete_error")
         }
+    }
+
+    suspend fun edit(
+        event: GuildSlashEvent,
+        message: String,
+        role: Role,
+        @LocalizationBundle("EventMessages") localizationContext: AppLocalizationContext,
+    ) {
+        val member = event.member
+        if (!member.hasPermission(Permission.MANAGE_ROLES)) {
+            event.replyLocalizedEphemeral(localizationContext, "reactionrole.permission_denied")
+            return
+        }
+
+        val messageId = message.parseMessageId() ?: run {
+            event.replyLocalizedEphemeral(localizationContext, "reactionrole.message_id_parse_failed")
+            return
+        }
+
+        val reactionRole = manager.findReactionRole(event.guild.idLong, messageId, role.idLong) ?: run {
+            event.replyLocalizedEphemeral(localizationContext, "reactionrole.not_found_combo")
+            return
+        }
+
+        val modal = modals.create(localizationContext.localizeUser("reactionrole.edit_modal_title")) {
+            label(localizationContext.localizeUser("reactionrole.edit_label_label")) {
+                child = TextInput(
+                    "label", TextInputStyle.SHORT, isRequired = false,
+                    placeholder = reactionRole.label, value = reactionRole.label
+                ) { }
+            }
+            label(localizationContext.localizeUser("reactionrole.edit_label_description")) {
+                child = TextInput(
+                    "description", TextInputStyle.PARAGRAPH, isRequired = false,
+                    placeholder = reactionRole.description, value = reactionRole.description
+                ) { }
+            }
+            label(localizationContext.localizeUser("reactionrole.edit_label_emoji")) {
+                child = TextInput(
+                    "emoji",
+                    TextInputStyle.SHORT,
+                    isRequired = false,
+                    placeholder = localizationContext.localizeUser("reactionrole.edit_placeholder_emoji"),
+                    value = reactionRole.emoji
+                ) { }
+            }
+            bindTo("ReactionRole: edit_submit", reactionRole.id.value)
+        }
+        event.replyModal(modal).queue()
     }
 
     suspend fun list(
@@ -139,8 +192,8 @@ class ReactionRoleCommand(
         val guild = event.guild
 
         if (message != null) {
-            val messageId = parseMessageId(message) ?: run {
-                event.replyUser("reactionrole.message_id_parse_failed").setEphemeral(true).queue()
+            val messageId = message.parseMessageId() ?: run {
+                event.replyLocalizedEphemeral(localizationContext, "reactionrole.message_id_parse_failed")
                 return
             }
             listForMessage(guild.idLong, messageId, event, localizationContext)
@@ -172,7 +225,11 @@ class ReactionRoleCommand(
                     separator()
                     text(roles.joinToString("\n") { r ->
                         val role =
-                            event.jda.getRoleById(r.roleId) ?: return@joinToString "Unbekannte Rolle (${r.roleId})"
+                            event.jda.getRoleById(r.roleId)
+                                ?: return@joinToString ReactionRoleLocalization.listUnknownRole(
+                                    localizationContext,
+                                    r.roleId
+                                )
                         "| ${r.emoji} | ${role.name}"
                     }
                     )
@@ -204,10 +261,15 @@ class ReactionRoleCommand(
                     text(roles.groupBy { it.messageId }
                         .map { (messageId, messageRoles) ->
                             val channel = event.jda.getTextChannelById(messageRoles.first().channelId)
-                            val channelName = channel?.name ?: "Unbekannter Kanal"
+                            val channelName =
+                                channel?.name ?: ReactionRoleLocalization.listUnknownChannel(localizationContext)
                             "- Kanal #$channelName (Nachricht $messageId): ${
                                 messageRoles.joinToString(", ") { r ->
-                                    val role = event.jda.getRoleById(r.roleId) ?: return@joinToString "?"
+                                    val role =
+                                        event.jda.getRoleById(r.roleId) ?: return@joinToString ReactionRoleLocalization.listUnknownRole(
+                                            localizationContext,
+                                            r.roleId
+                                        )
                                     "${r.emoji} ${role.name}"
                                 }
                             }"
@@ -219,31 +281,5 @@ class ReactionRoleCommand(
             }
         }
         event.reply(content).setEphemeral(true).queue()
-    }
-
-    private fun parseMessageId(input: String): Long? {
-        val id = input.toLongOrNull()
-        if (id != null) return id
-
-        val pattern = """discord(?:app)?\.com/channels/(\d+)/(\d+)/(\d+)""".toRegex()
-        val match = pattern.find(input)
-        if (match != null) {
-            return match.groupValues[3].toLongOrNull()
-        }
-
-        return null
-    }
-
-    private suspend fun getChannelIdForMessage(guild: JDAGuild, messageId: Long): Long? {
-
-        val channelId = suspendTransaction {
-            val reactionRole = ReactionRole.find { ReactionRoles.messageId eq messageId }.firstOrNull()
-            when (reactionRole) {
-                null -> null
-                else -> reactionRole.channelId
-            }
-        }
-
-        return guild.textChannels.findLast { channel -> channel.idLong == channelId }?.idLong
     }
 }

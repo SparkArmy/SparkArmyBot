@@ -12,6 +12,13 @@ object ReactionRoles : IdTable<Long>("table_reaction_role") {
     val emoji  = varchar("rr_emoji", 100).nullable()
     val description = varchar("rr_description", 500).nullable()
     val buttonText = varchar("rr_button_text", 80).nullable()
+    val draftGroupId = varchar("rr_draft_group_id", 255).nullable()
+    val status = varchar("rr_status", 50).default("DRAFT")
+    val label = varchar("rr_label", 100).nullable()
+    val isConfigured = bool("rr_is_configured").default(false)
+    val sourceMessageId = long("rr_source_message_id").nullable()
+    val draftChannelId = long("rr_draft_channel_id").nullable()
+    val draftMessageId = long("rr_draft_message_id").nullable()
 
     override val primaryKey = PrimaryKey(id, name = "table_reaction_role_id_pk")
 }

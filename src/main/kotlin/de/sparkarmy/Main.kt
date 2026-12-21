@@ -3,6 +3,7 @@ package de.sparkarmy
 import de.sparkarmy.config.Environment
 import io.github.freya022.botcommands.api.core.BotCommands
 import io.github.oshai.kotlinlogging.KotlinLogging
+import kotlinx.coroutines.CancellationException
 import net.dv8tion.jda.api.interactions.DiscordLocale
 import java.time.Duration
 import kotlin.io.path.absolutePathString
@@ -68,6 +69,7 @@ object Main {
 
             }
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             logger.error(e) { "Unable to start the bot" }
             exitProcess(1)
         }

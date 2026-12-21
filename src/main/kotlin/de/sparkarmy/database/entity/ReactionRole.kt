@@ -15,4 +15,11 @@ class ReactionRole(id: EntityID<Long>) : Entity<Long>(id) {
     var emoji by ReactionRoles.emoji
     var description by ReactionRoles.description
     var buttonText by ReactionRoles.buttonText
+    var draftGroupId by ReactionRoles.draftGroupId
+    var status by ReactionRoles.status
+    var label by ReactionRoles.label
+    var isConfigured by ReactionRoles.isConfigured
+    var sourceMessageId by ReactionRoles.sourceMessageId
+    var draftChannelId by ReactionRoles.draftChannelId
+    var draftMessageId by ReactionRoles.draftMessageId
 }

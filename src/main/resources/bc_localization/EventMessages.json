@@ -16,6 +16,28 @@
     "list_empty_message": "No reaction roles configured for this message.",
     "list_empty_guild": "No reaction roles configured for this server.",
     "create": "Reaction-Role creating...",
-    "list_reaction_role_message": "Reaction-Roles for the message:"
+    "list_reaction_role_message": "Reaction-Roles for the message:",
+    "role_configured": "Role has been configured.",
+    "channels_saved": "Target channels have been saved.",
+    "publish_success": "Reaction role has been published.",
+    "publish_no_channels": "Please select at least one target channel first.",
+    "publish_not_configured": "Please configure all roles first.",
+    "channel_not_found": "No valid channel IDs found.",
+    "publish_roles_header": "Roles:",
+    "toggle": {
+      "guild_only": "This button can only be used in a server.",
+      "member_not_found": "Could not find the user.",
+      "not_found": "This reaction role was not found.",
+      "role_not_found": "The associated role was not found.",
+      "wrong_guild": "This reaction role does not belong to this server.",
+      "role_wrong_guild": "The associated role does not belong to this server.",
+      "role_removed": "The role {role} has been removed from you.",
+      "role_added": "You have been given the role {role}.",
+      "error": "Error changing the role."
+    },
+    "list": {
+      "unknown_role": "Unknown role ({id})",
+      "unknown_channel": "Unknown channel"
+    }
   }
 }

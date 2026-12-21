@@ -1,19 +1,22 @@
 package de.sparkarmy.jda.interaction.slash.admin.util
 
 import de.sparkarmy.database.entity.ReactionRole
+import de.sparkarmy.database.entity.ReactionRoleContainer
 import de.sparkarmy.database.entity.ReactionRolePublishedMessage
 import de.sparkarmy.database.entity.ReactionRoleTargetChannel
+import de.sparkarmy.database.table.ReactionRoleContainers
 import de.sparkarmy.database.table.ReactionRolePublishedMessages
 import de.sparkarmy.database.table.ReactionRoleTargetChannels
 import de.sparkarmy.database.table.ReactionRoles
 import dev.freya02.botcommands.jda.ktx.coroutines.await
 import dev.freya02.botcommands.jda.ktx.messages.MessageCreate
+import dev.freya02.botcommands.jda.ktx.messages.MessageEdit
 import io.github.freya022.botcommands.api.components.Buttons
 import io.github.freya022.botcommands.api.core.BContext
 import io.github.freya022.botcommands.api.core.service.annotations.BService
 import io.github.freya022.botcommands.api.localization.context.AppLocalizationContext
+import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.coroutines.CancellationException
-import net.dv8tion.jda.api.components.actionrow.ActionRow
 import net.dv8tion.jda.api.components.actionrow.ActionRowChildComponent
 import net.dv8tion.jda.api.entities.emoji.Emoji
 import org.jetbrains.exposed.v1.core.and
@@ -24,6 +27,8 @@ import org.jetbrains.exposed.v1.jdbc.transactions.suspendTransaction
 
 private const val STATUS_DRAFT = "DRAFT"
 private const val STATUS_PUBLISHED = "PUBLISHED"
+
+private val logger = KotlinLogging.logger {}
 
 @BService
 class ReactionRoleManager(
@@ -53,68 +58,42 @@ class ReactionRoleManager(
 
     // ============ Draft / Publish Redesign ============
 
-    suspend fun findReactionRole(guildId: Long, messageId: Long, roleId: Long): ReactionRole? {
+    suspend fun findReactionRolesByMessage(guildId: Long, messageId: Long): List<ReactionRole> {
         return suspendTransaction {
             ReactionRole.find {
                 ReactionRoles.guildId eq guildId and
-                        ReactionRoles.roleId.eq(roleId) and
-                        ReactionRoles.messageId.eq(messageId)
-            }.firstOrNull()
-                ?: ReactionRole.find {
-                    ReactionRoles.guildId eq guildId and
-                            ReactionRoles.roleId.eq(roleId) and
-                            ReactionRoles.sourceMessageId.eq(messageId)
-                }.firstOrNull()
+                        (ReactionRoles.messageId.eq(messageId) or ReactionRoles.sourceMessageId.eq(messageId))
+            }.toList()
         }
     }
 
-    suspend fun removeReactionRole(guildId: Long, messageId: Long, roleId: Long): Boolean {
-        val result = suspendTransaction {
-            val rr = ReactionRole.find {
-                ReactionRoles.guildId eq guildId and
-                        (ReactionRoles.messageId.eq(messageId) or ReactionRoles.sourceMessageId.eq(messageId)) and
-                        ReactionRoles.roleId.eq(roleId)
-            }.firstOrNull() ?: return@suspendTransaction null
-
-            val chIds = ReactionRoleTargetChannel.find {
-                ReactionRoleTargetChannels.reactionRoleId.eq(rr.id.value)
-            }.map { it.channelId }.toSet()
-
-            val msgIds = ReactionRolePublishedMessage.find {
-                ReactionRolePublishedMessages.reactionRoleId.eq(rr.id.value)
-            }.associateBy { it.channelId }
-
-            Triple(rr, chIds, msgIds)
-        } ?: return false
-
-        val [rr, targetChannelIds, publishedMessageIds] = result
-        val isPublished = rr.status == STATUS_PUBLISHED
-        val buttonId = rr.id.value
-
-        rr.delete()
-
-        // Clean up published message mappings
-        suspendTransaction {
-            ReactionRolePublishedMessage.find {
-                ReactionRolePublishedMessages.reactionRoleId.eq(buttonId)
-            }.forEach { it.delete() }
+    suspend fun findContainerByMessageId(guildId: Long, messageId: Long): ReactionRoleContainer? {
+        return suspendTransaction {
+            ReactionRoleContainer.find {
+                ReactionRoleContainers.guildId eq guildId and
+                        ReactionRoleContainers.messageId.eq(messageId)
+            }.firstOrNull()
         }
+    }
 
-        if (isPublished) {
-            for (chId in targetChannelIds) {
-                val channel = context.jda.getTextChannelById(chId) ?: continue
-                val msgId = publishedMessageIds[chId]?.messageId
-                    ?: if (rr.messageId != 0L) rr.messageId else continue
-                try {
-                    channel.deleteMessageById(msgId).queue()
-                } catch (e: Exception) {
-                    if (e is CancellationException) throw e
+    suspend fun saveContainer(guildId: Long, messageId: Long, title: String?, description: String?) {
+        suspendTransaction {
+            val existing = ReactionRoleContainer.find {
+                ReactionRoleContainers.guildId eq guildId and
+                        ReactionRoleContainers.messageId.eq(messageId)
+            }.firstOrNull()
+            if (existing != null) {
+                existing.title = title
+                existing.description = description
+            } else {
+                ReactionRoleContainer.new {
+                    this.guildId = guildId
+                    this.messageId = messageId
+                    this.title = title
+                    this.description = description
                 }
             }
         }
-
-        buttons.deleteComponentsByIds(listOf(buttonId.toInt()))
-        return true
     }
 
     suspend fun createDraftReactionRole(guildId: EntityID<Long>, draftGroupId: String, roleId: Long): Long {
@@ -191,15 +170,52 @@ class ReactionRoleManager(
         }
     }
 
-    suspend fun publishDraft(draftGroupId: String, localizationContext: AppLocalizationContext): List<Long> {
+    suspend fun publishDraft(
+        draftGroupId: String,
+        localizationContext: AppLocalizationContext,
+        title: String? = null,
+        description: String? = null
+    ): Pair<List<Long>, List<Long>> {
         val roles = getDraftGroup(draftGroupId)
-        if (roles.isEmpty()) return emptyList()
+        if (roles.isEmpty()) return Pair(emptyList(), emptyList())
 
         val targetChannels = getTargetChannels(draftGroupId)
-        if (targetChannels.isEmpty()) return emptyList()
+        if (targetChannels.isEmpty()) return Pair(emptyList(), emptyList())
 
+        // Idempotenz: Wenn bereits veröffentlicht, bestehendes Update durchführen statt neue Nachrichten
+        val alreadyPublished = roles.any { it.status == STATUS_PUBLISHED }
+                || targetChannels.any { chId ->
+            suspendTransaction {
+                ReactionRolePublishedMessage.find {
+                    ReactionRolePublishedMessages.channelId.eq(chId)
+                }.firstOrNull() != null
+            }
+        }
+
+        if (alreadyPublished) {
+            val failedChannels = updatePublishedMessages(draftGroupId, localizationContext)
+            val messageIds = getTargetChannels(draftGroupId).mapNotNull { chId ->
+                suspendTransaction {
+                    val roleIds = roles.map { it.id.value }.toSet()
+                    ReactionRolePublishedMessage.find {
+                        ReactionRolePublishedMessages.channelId.eq(chId)
+                    }.map { it.messageId to it.reactionRoleId }
+                        .filter { [_, roleId] -> roleId in roleIds }
+                        .map { it.first }
+                        .maxOrNull()
+                }
+            }
+            return Pair(messageIds, failedChannels)
+        }
+
+        val guildId = roles.first().guildId.value
         val firstRole = roles.first()
-        val content = buildPublishContent(roles, firstRole.label, firstRole.description, localizationContext)
+        val container = firstRole.sourceMessageId?.let { findContainerByMessageId(guildId, it) }
+            ?: firstRole.messageId.takeIf { it != 0L }?.let { findContainerByMessageId(guildId, it) }
+            ?: findContainerByMessageId(guildId, 0L)
+        val resolvedTitle = title ?: container?.title
+        val resolvedDescription = description ?: container?.description
+        val content = buildPublishContent(roles, resolvedTitle, resolvedDescription, localizationContext)
         val actionRows = buildPublishActionRows(roles)
 
         val createdMessageIds = mutableListOf<Long>()
@@ -228,6 +244,16 @@ class ReactionRoleManager(
                     rr.sourceMessageId = firstId
                 }
             }
+            // Move container from sentinel (0) to first published message ID
+            if (firstId != null) {
+                val sentinelContainer = ReactionRoleContainer.find {
+                    ReactionRoleContainers.guildId eq guildId and
+                            ReactionRoleContainers.messageId.eq(0L)
+                }.firstOrNull()
+                if (sentinelContainer != null) {
+                    sentinelContainer.messageId = firstId
+                }
+            }
             // Store per-channel published message IDs
             for ([index, chId] in targetChannels.toList().sorted().withIndex()) {
                 if (index < createdMessageIds.size) {
@@ -247,37 +273,81 @@ class ReactionRoleManager(
             }
         }
 
-        return createdMessageIds
+        return Pair(createdMessageIds, emptyList())
     }
 
-    suspend fun updatePublishedMessages(draftGroupId: String, localizationContext: AppLocalizationContext) {
+    suspend fun updatePublishedMessages(draftGroupId: String, localizationContext: AppLocalizationContext): List<Long> {
         val roles = getDraftGroup(draftGroupId)
-        if (roles.isEmpty()) return
+        if (roles.isEmpty()) return emptyList()
 
         val targetChannels = getTargetChannels(draftGroupId)
-        if (targetChannels.isEmpty()) return
+        if (targetChannels.isEmpty()) return emptyList()
 
-        val firstRole = roles.first()
-        val content = buildPublishContent(roles, firstRole.label, firstRole.description, localizationContext)
+        val guildId = roles.first().guildId.value
+
+        val sourceMessageId = roles.firstOrNull()?.sourceMessageId
+            ?: suspendTransaction {
+                val roleIds = roles.map { it.id.value }.toSet()
+                ReactionRolePublishedMessage.find {
+                    ReactionRolePublishedMessages.channelId.eq(targetChannels.first())
+                }.map { it.messageId to it.reactionRoleId }
+                    .filter { [_, roleId] -> roleId in roleIds }
+                    .map { it.first }
+                    .maxOrNull()
+            }
+        val container = sourceMessageId?.let { findContainerByMessageId(guildId, it) }
+        val title = container?.title
+        val description = container?.description
+
+        val content = buildPublishContent(roles, title, description, localizationContext)
         val actionRows = buildPublishActionRows(roles)
-        val jdaRows: Array<ActionRow> = actionRows.map { ActionRow.of(it) }.toTypedArray()
+
+        val failedChannelIds = mutableListOf<Long>()
 
         for (chId in targetChannels) {
-            val channel = context.jda.getTextChannelById(chId) ?: continue
+            val channel = context.jda.getTextChannelById(chId)
+            if (channel == null) {
+                logger.warn { "Channel $chId not found in JDA cache, skipping update" }
+                failedChannelIds.add(chId)
+                continue
+            }
             val messageId = suspendTransaction {
                 val roleIds = roles.map { it.id.value }.toSet()
                 ReactionRolePublishedMessage.find {
                     ReactionRolePublishedMessages.channelId.eq(chId)
                 }.map { it.messageId to it.reactionRoleId }
-                    .filter { [_, roleId] -> roleId in roleIds }.maxOfOrNull { [msgId, _] -> msgId }
-            } ?: continue
+                    .filter { [_, roleId] -> roleId in roleIds }
+                    .map { it.first }
+                    .maxOrNull()
+            }
+
+            if (messageId == null) {
+                logger.warn { "No published message ID found for channel $chId, skipping update" }
+                failedChannelIds.add(chId)
+                continue
+            }
+
             try {
                 val message = channel.retrieveMessageById(messageId).await()
-                message.editMessage(content).setComponents(*jdaRows).queue()
+                message.editMessage(
+                    MessageEdit {
+                        container {
+                            text(content)
+                            actionRows.forEach { row ->
+                                actionRow(row)
+                            }
+                        }
+                        builder.useComponentsV2(true)
+                    }
+                ).queue()
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
+                logger.warn { "Failed to update published message in channel $chId: $e" }
+                failedChannelIds.add(chId)
             }
         }
+
+        return failedChannelIds
     }
 
     private suspend fun buildPublishActionRows(

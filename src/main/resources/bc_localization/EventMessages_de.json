@@ -4,6 +4,9 @@
     "failure": "Die Aktion konnte aufgrund eines Fehlers nicht ausgeführt werden",
     "warning": "Es ist ein Fehler aufgetreten. Die Aktion wurde trotzdem ausgeführt. Siehe Logs"
   },
+  "guild": {
+    "joined": "Danke, dass du mich auf deinem Server eingeladen hast! Ich bin jetzt bereit. Verwende `/setup`, um mich zu konfigurieren."
+  },
   "reactionrole": {
     "permission_denied": "Du hast keine Berechtigung, Rollen zu verwalten.",
     "role_not_found": "Die angegebene Rolle wurde nicht gefunden.",
@@ -27,6 +30,12 @@
     "edit_label_label": "Label",
     "edit_label_description": "Beschreibung",
     "edit_label_emoji": "Emoji",
+    "edit_container_modal_title": "Container bearbeiten",
+    "edit_container_label_title": "Überschrift",
+    "edit_container_label_description": "Beschreibung",
+    "edit_container_button_title": "Titel/Beschreibung bearbeiten",
+    "container_updated": "Container wurde aktualisiert.",
+    "container_saved": "Container-Änderungen wurden gespeichert. Sie werden beim Veröffentlichen übernommen.",
     "edit_placeholder_emoji": "Unicode-Emoji (z. B. 🎮)",
     "draft_title_fallback": "Reaction-Role",
     "draft_roles_header": "Rollen:",
@@ -45,6 +54,7 @@
     "role_configured": "Rolle wurde konfiguriert.",
     "channels_saved": "Ziel-Kanäle wurden gespeichert.",
     "publish_success": "Reaction-Role wurde veröffentlicht.",
+    "publish_partial_failure": "Reaction-Role wurde veröffentlicht, aber die folgenden Kanäle konnten nicht aktualisiert werden: {channels}",
     "publish_no_channels": "Bitte wähle zuerst mindestens einen Ziel-Kanal aus.",
     "publish_not_configured": "Bitte konfiguriere zuerst alle Rollen.",
     "channel_not_found": "Keine gültigen Kanal-IDs gefunden.",

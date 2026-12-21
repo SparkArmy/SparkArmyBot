@@ -12,26 +12,27 @@ import io.github.freya022.botcommands.api.commands.annotations.Command
 import io.github.freya022.botcommands.api.commands.application.provider.GuildApplicationCommandManager
 import io.github.freya022.botcommands.api.commands.application.provider.GuildApplicationCommandProvider
 import io.github.freya022.botcommands.api.commands.application.slash.GuildSlashEvent
+import io.github.freya022.botcommands.api.components.Buttons
 import io.github.freya022.botcommands.api.core.service.annotations.BService
 import io.github.freya022.botcommands.api.localization.annotations.LocalizationBundle
 import io.github.freya022.botcommands.api.localization.context.AppLocalizationContext
 import io.github.freya022.botcommands.api.localization.context.replyLocalizedEphemeral
 import io.github.freya022.botcommands.api.modals.Modals
 import io.github.freya022.botcommands.api.modals.create
-import kotlinx.coroutines.CancellationException
 import net.dv8tion.jda.api.Permission
 import net.dv8tion.jda.api.components.selections.EntitySelectMenu
 import net.dv8tion.jda.api.components.textinput.TextInputStyle
-import net.dv8tion.jda.api.entities.Role
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import java.awt.Color
+import java.util.*
 
 @Command
 @BService
 class ReactionRoleCommand(
     private val manager: ReactionRoleManager,
-    private val modals: Modals
+    private val modals: Modals,
+    private val buttons: Buttons,
 ) : GuildApplicationCommandProvider {
 
     override fun declareGuildApplicationCommands(manager: GuildApplicationCommandManager) {
@@ -48,15 +49,8 @@ class ReactionRoleCommand(
                 customOption("localizationContext")
             }
 
-            subcommand("delete", ::delete) {
-                option("message") { }
-                option("role") { }
-                customOption("localizationContext")
-            }
-
             subcommand("edit", ::edit) {
                 option("message") { }
-                option("role") { }
                 customOption("localizationContext")
             }
 
@@ -105,41 +99,10 @@ class ReactionRoleCommand(
         event.replyModal(modal).queue()
     }
 
-    suspend fun delete(
-        event: GuildSlashEvent,
-        message: String,
-        role: Role,
-        @LocalizationBundle("EventMessages") localizationContext: AppLocalizationContext
-    ) {
-        val member = event.member
-        if (!member.hasPermission(Permission.MANAGE_ROLES)) {
-            event.replyLocalizedEphemeral(localizationContext, "reactionrole.permission_denied").queue()
-            return
-        }
-
-        val messageId = message.parseMessageId() ?: run {
-            event.replyLocalizedEphemeral(localizationContext, "reactionrole.message_id_parse_failed")
-            return
-        }
-
-        try {
-            val deleted = manager.removeReactionRole(event.guild.idLong, messageId, role.idLong)
-            if (deleted) {
-                event.replyLocalizedEphemeral(localizationContext, "reactionrole.deleted")
-            } else {
-                event.replyLocalizedEphemeral(localizationContext, "reactionrole.not_found_combo")
-            }
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
-            event.replyLocalizedEphemeral(localizationContext, "reactionrole.delete_error")
-        }
-    }
-
     suspend fun edit(
         event: GuildSlashEvent,
         message: String,
-        role: Role,
-        @LocalizationBundle("EventMessages") localizationContext: AppLocalizationContext,
+        @LocalizationBundle("EventMessages") localizationContext: AppLocalizationContext
     ) {
         val member = event.member
         if (!member.hasPermission(Permission.MANAGE_ROLES)) {
@@ -152,36 +115,80 @@ class ReactionRoleCommand(
             return
         }
 
-        val reactionRole = manager.findReactionRole(event.guild.idLong, messageId, role.idLong) ?: run {
+        val roles = manager.findReactionRolesByMessage(event.guild.idLong, messageId)
+        if (roles.isEmpty()) {
             event.replyLocalizedEphemeral(localizationContext, "reactionrole.not_found_combo")
             return
         }
 
-        val modal = modals.create(localizationContext.localizeUser("reactionrole.edit_modal_title")) {
-            label(localizationContext.localizeUser("reactionrole.edit_label_label")) {
-                child = TextInput(
-                    "label", TextInputStyle.SHORT, isRequired = false,
-                    placeholder = reactionRole.label, value = reactionRole.label
-                ) { }
+        val guildEntity = transaction {
+            Guild.find { Guilds.id eq event.guild.idLong }.firstOrNull()
+        } ?: return
+        val guildEntityId = guildEntity.id
+
+        val draftGroupId = roles.first().draftGroupId ?: run {
+            val newDraftGroupId = UUID.randomUUID().toString()
+            for (role in roles) {
+                manager.createDraftReactionRole(guildEntityId, newDraftGroupId, role.roleId)
+                val targetChannels = manager.getTargetChannels(role.draftGroupId ?: "")
+                if (targetChannels.isNotEmpty()) {
+                    manager.saveTargetChannels(newDraftGroupId, targetChannels.toList())
+                }
             }
-            label(localizationContext.localizeUser("reactionrole.edit_label_description")) {
-                child = TextInput(
-                    "description", TextInputStyle.PARAGRAPH, isRequired = false,
-                    placeholder = reactionRole.description, value = reactionRole.description
-                ) { }
-            }
-            label(localizationContext.localizeUser("reactionrole.edit_label_emoji")) {
-                child = TextInput(
-                    "emoji",
-                    TextInputStyle.SHORT,
-                    isRequired = false,
-                    placeholder = localizationContext.localizeUser("reactionrole.edit_placeholder_emoji"),
-                    value = reactionRole.emoji
-                ) { }
-            }
-            bindTo("ReactionRole: edit_submit", reactionRole.id.value)
+            newDraftGroupId
         }
-        event.replyModal(modal).queue()
+
+        val draftGroup = manager.getDraftGroup(draftGroupId)
+        val rows = manager.buildDraftActionRows(draftGroupId, draftGroup, localizationContext)
+
+        val container = manager.findContainerByMessageId(event.guild.idLong, messageId)
+        val title = container?.title ?: localizationContext.localizeUser("reactionrole.draft_title_fallback")
+        val description = container?.description
+
+        val content = buildString {
+            appendLine(title)
+            if (description != null) {
+                appendLine(description)
+                appendLine()
+            }
+            appendLine(localizationContext.localizeUser("reactionrole.draft_roles_header"))
+            draftGroup.forEach { r ->
+                val roleName = event.jda.getRoleById(r.roleId)?.name ?: ReactionRoleLocalization.listUnknownRole(
+                    localizationContext,
+                    r.roleId
+                )
+                val status = if (r.isConfigured) "\u2705" else "\u2755"
+                appendLine("- $status $roleName")
+            }
+            appendLine()
+            appendLine(localizationContext.localizeUser("reactionrole.draft_footer"))
+        }
+
+        val editContainerButton =
+            buttons.secondary(localizationContext.localizeUser("reactionrole.edit_container_button_title")).persistent {
+                bindTo("ReactionRole: edit_container_modal", draftGroupId)
+            }
+
+        val allRows = mutableListOf<List<net.dv8tion.jda.api.components.actionrow.ActionRowChildComponent>>()
+        allRows.addAll(rows)
+        if (allRows.isNotEmpty()) {
+            allRows.add(listOf(editContainerButton))
+        } else {
+            allRows.add(listOf(editContainerButton))
+        }
+
+        event.reply(
+            MessageCreate(
+                useComponentsV2 = true,
+            ) {
+                container {
+                    text(content)
+                    allRows.forEach { row ->
+                        actionRow(row)
+                    }
+                }
+            }
+        ).setEphemeral(true).queue()
     }
 
     suspend fun list(

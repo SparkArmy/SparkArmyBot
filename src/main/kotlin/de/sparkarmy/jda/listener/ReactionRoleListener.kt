@@ -3,6 +3,8 @@ package de.sparkarmy.jda.listener
 import de.sparkarmy.data.DBContext
 import de.sparkarmy.data.cache.GuildCacheView
 import de.sparkarmy.database.entity.ReactionRole
+import de.sparkarmy.database.entity.ReactionRolePublishedMessage
+import de.sparkarmy.database.table.ReactionRolePublishedMessages
 import de.sparkarmy.database.table.ReactionRoles
 import de.sparkarmy.jda.interaction.slash.admin.util.ReactionRoleLocalization
 import de.sparkarmy.jda.interaction.slash.admin.util.ReactionRoleManager
@@ -18,6 +20,7 @@ import io.github.freya022.botcommands.api.core.annotations.Handler
 import io.github.freya022.botcommands.api.core.service.annotations.BService
 import io.github.freya022.botcommands.api.localization.annotations.LocalizationBundle
 import io.github.freya022.botcommands.api.localization.context.AppLocalizationContext
+import io.github.freya022.botcommands.api.localization.context.replyLocalizedEphemeral
 import io.github.freya022.botcommands.api.modals.ModalEvent
 import io.github.freya022.botcommands.api.modals.Modals
 import io.github.freya022.botcommands.api.modals.annotations.ModalData
@@ -92,6 +95,8 @@ class ReactionRoleListener(
 
         val title = titleInput.ifBlank { localizationContext.localizeUser("reactionrole.draft_title_fallback") }
         val description = descriptionInput.takeIf { it.isNotBlank() }
+
+        manager.saveContainer(guildEntityId.value, 0, title, description)
 
         val content = buildString {
             appendLine(title)
@@ -275,27 +280,74 @@ class ReactionRoleListener(
         }.queue()
     }
 
-    @ModalHandler("ReactionRole: edit_submit")
-    suspend fun onConfigureEditSubmit(
+    @ModalHandler("ReactionRole: edit_container_submit")
+    suspend fun onEditContainerSubmit(
         event: ModalEvent,
-        @ModalData reactionRoleId: Long,
-        @ModalInput("label") label: String?,
+        @ModalData draftGroupId: String,
+        @ModalInput("title") title: String?,
         @ModalInput("description") description: String?,
-        @ModalInput("emoji") emoji: String?,
         @LocalizationBundle("EventMessages") localizationContext: AppLocalizationContext
     ) {
         val guild = event.guild ?: return
-        val rr = dbContext.doTransaction { ReactionRole.findById(reactionRoleId) } ?: return
-        if (rr.guildId.value != guild.idLong) return
+        val draftGroup = dbContext.doTransaction {
+            ReactionRole.find { ReactionRoles.draftGroupId eq draftGroupId }.toList()
+        }
+        if (draftGroup.isEmpty()) return
 
-        manager.configureReactionRole(reactionRoleId, label, description, emoji)
+        val firstRole = draftGroup.first()
+        if (firstRole.guildId.value != guild.idLong) return
 
-        val draftGroupId = rr.draftGroupId
-        if (draftGroupId != null) {
-            manager.updatePublishedMessages(draftGroupId, localizationContext)
+        // Save container title/description to dedicated table
+        val messageId = firstRole.sourceMessageId
+            ?: dbContext.doTransaction {
+                draftGroup.mapNotNull { rr ->
+                    ReactionRolePublishedMessage.find {
+                        ReactionRolePublishedMessages.reactionRoleId.eq(rr.id.value)
+                    }.firstOrNull()?.messageId
+                }.maxOrNull()
+            }
+        if (messageId != null) {
+            manager.saveContainer(guild.idLong, messageId, title, description)
         }
 
-        event.replyUser(localizationContext.localizeUser("reactionrole.role_configured")).setEphemeral(true).queue()
+        event.replyLocalizedEphemeral(localizationContext, "reactionrole.container_saved").queue()
+    }
+
+    @JDAButtonListener("ReactionRole: edit_container_modal")
+    suspend fun onEditContainerModalButton(
+        event: ButtonEvent, @ComponentData draftGroupId: String,
+        @LocalizationBundle("EventMessages") localizationContext: AppLocalizationContext
+    ) {
+        val guild = event.guild ?: return
+        val draftGroup = dbContext.doTransaction {
+            ReactionRole.find { ReactionRoles.draftGroupId eq draftGroupId }.toList()
+        }
+        if (draftGroup.isEmpty()) return
+
+        val firstRole = draftGroup.first()
+        if (firstRole.guildId.value != guild.idLong) return
+
+        val container = manager.findContainerByMessageId(guild.idLong, firstRole.sourceMessageId ?: 0L)
+
+        event.replyModal(
+            modals.create(localizationContext.localizeUser("reactionrole.edit_container_modal_title")) {
+                label(localizationContext.localizeUser("reactionrole.edit_container_label_title")) {
+                    child = TextInput(
+                        "title", TextInputStyle.SHORT, isRequired = false,
+                        placeholder = localizationContext.localizeUser("reactionrole.edit_container_label_title"),
+                        value = container?.title
+                    ) { }
+                }
+                label(localizationContext.localizeUser("reactionrole.edit_container_label_description")) {
+                    child = TextInput(
+                        "description", TextInputStyle.PARAGRAPH, isRequired = false,
+                        placeholder = localizationContext.localizeUser("reactionrole.edit_container_label_description"),
+                        value = container?.description
+                    ) { }
+                }
+                bindTo("ReactionRole: edit_container_submit", draftGroupId)
+            }
+        ).queue()
     }
 
     @JDAButtonListener("ReactionRole: publish")
@@ -320,13 +372,30 @@ class ReactionRoleListener(
             return
         }
 
-        manager.publishDraft(draftGroupId, localizationContext)
-        event.editMessage_ {
-            container {
-                text(localizationContext.localizeUser("reactionrole.publish_success"))
+        val container = manager.findContainerByMessageId(guild.idLong, roles.first().sourceMessageId ?: 0L)
+        val [_, failedChannelIds] = manager.publishDraft(
+            draftGroupId,
+            localizationContext,
+            container?.title,
+            container?.description
+        )
+
+        if (failedChannelIds.isNotEmpty()) {
+            val failedChannels = failedChannelIds.joinToString(", ") { chId ->
+                event.jda.getTextChannelById(chId)?.name ?: chId.toString()
             }
-            builder.useComponentsV2(true)
-        }.queue()
+            event.replyLocalizedEphemeral(
+                localizationContext, "reactionrole.publish_partial_failure",
+                "channels" to failedChannels
+            ).queue()
+        } else {
+            event.editMessage_ {
+                container {
+                    text(localizationContext.localizeUser("reactionrole.publish_success"))
+                }
+                builder.useComponentsV2(true)
+            }.queue()
+        }
     }
 
     @BEventListener(mode = BEventListener.RunMode.ASYNC)

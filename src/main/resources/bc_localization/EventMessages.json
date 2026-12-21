@@ -4,6 +4,9 @@
     "failure": "The action could not be executed due to an error",
     "warning": "An error occurred. The action was still executed. See logs"
   },
+  "guild": {
+    "joined": "Thanks for inviting me to your server! I'm now ready. Use `/setup` to configure me."
+  },
   "reactionrole": {
     "permission_denied": "You do not have permission to manage roles.",
     "role_not_found": "The specified role was not found.",
@@ -18,8 +21,15 @@
     "create": "Reaction-Role creating...",
     "list_reaction_role_message": "Reaction-Roles for the message:",
     "role_configured": "Role has been configured.",
+    "edit_container_modal_title": "Edit Container",
+    "edit_container_label_title": "Title",
+    "edit_container_label_description": "Description",
+    "edit_container_button_title": "Edit Title & Description",
+    "container_updated": "Container has been updated.",
+    "container_saved": "Container changes have been saved. They will be applied when you publish.",
     "channels_saved": "Target channels have been saved.",
     "publish_success": "Reaction role has been published.",
+    "publish_partial_failure": "Reaction role was published, but the following channels could not be updated: {channels}",
     "publish_no_channels": "Please select at least one target channel first.",
     "publish_not_configured": "Please configure all roles first.",
     "channel_not_found": "No valid channel IDs found.",

@@ -1,5 +1,7 @@
 package de.sparkarmy.jda.listener
 
+import com.github.benmanes.caffeine.cache.Caffeine
+import com.github.benmanes.caffeine.cache.Scheduler
 import de.sparkarmy.model.LogChannelType
 import de.sparkarmy.model.honeypot.LogSource
 import de.sparkarmy.model.honeypot.ModerationAction
@@ -24,7 +26,6 @@ import net.dv8tion.jda.api.entities.channel.middleman.GuildMessageChannel
 import net.dv8tion.jda.api.events.guild.GuildAuditLogEntryCreateEvent
 import java.time.Duration
 import java.time.OffsetDateTime
-import java.util.concurrent.ConcurrentHashMap
 
 private val logger = KotlinLogging.logger {}
 
@@ -44,9 +45,13 @@ class AuditLogListener(
     private val punishmentService: PunishmentService
 ) {
 
-    // Added: whether an executor is a bot, which never changes. Bounded by the people and bots
-    // who change roles, and saves a request per role change of a busy bot.
-    private val botExecutors = ConcurrentHashMap<Long, Boolean>()
+    // Added: whether an executor is a bot. Saves a request per role change of a busy bot.
+    // Changed: user ids are personal data, so they are deleted after a day.
+    private val botExecutors = Caffeine.newBuilder()
+        .maximumSize(1000)
+        .expireAfterWrite(Duration.ofDays(1))
+        .scheduler(Scheduler.systemScheduler())
+        .build<Long, Boolean>()
 
     /** One moderation log row derived from an audit log entry. */
     internal data class DerivedAction(
@@ -171,9 +176,9 @@ class AuditLogListener(
 
     /** Added: an executor who cannot be looked up counts as human, better one message too many. */
     private suspend fun isBot(jda: JDA, userId: Long): Boolean {
-        botExecutors[userId]?.let { return it }
+        botExecutors.getIfPresent(userId)?.let { return it }
         return try {
-            jda.retrieveUserById(userId).await().isBot.also { botExecutors[userId] = it }
+            jda.retrieveUserById(userId).await().isBot.also { botExecutors.put(userId, it) }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             logger.warn { "Failed to look up audit log executor $userId: $e" }

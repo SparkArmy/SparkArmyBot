@@ -50,11 +50,10 @@ class GuildJoinListener(
         channel.sendMessage(text).queue({ },
             { logger.warn { "Failed to send welcome message to channel ${channel.id} in guild ${guild.id}: $it" } })
 
-        dbContext.doTransaction {
-            // Changed: a channel configured before the bot left and rejoined is kept.
-            if (loggingService.getLogChannel(guild.idLong, LogChannelType.GDPR) == null) {
-                loggingService.setLogChannel(guild.idLong, channel.idLong, LogChannelType.GDPR)
-            }
+        // Changed: a channel configured before the bot left and rejoined is kept.
+        // Changed: no transaction around both, the cache of LoggingService relies on its own.
+        if (loggingService.getLogChannel(guild.idLong, LogChannelType.GDPR) == null) {
+            loggingService.setLogChannel(guild.idLong, channel.idLong, LogChannelType.GDPR)
         }
     }
 

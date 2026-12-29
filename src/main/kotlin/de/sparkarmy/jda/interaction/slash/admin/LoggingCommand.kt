@@ -6,6 +6,7 @@ import de.sparkarmy.model.GuildFeature
 import de.sparkarmy.model.LogChannelType
 import de.sparkarmy.service.logging.LogMessageSender
 import de.sparkarmy.service.logging.LoggingService
+import de.sparkarmy.service.logging.MessageCache
 import io.github.freya022.botcommands.api.commands.annotations.Command
 import io.github.freya022.botcommands.api.commands.application.provider.GuildApplicationCommandManager
 import io.github.freya022.botcommands.api.commands.application.provider.GuildApplicationCommandProvider
@@ -30,7 +31,9 @@ import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 @Command
 @BService
 class LoggingCommand(
-    private val service: LoggingService
+    private val service: LoggingService,
+    // Added: to be emptied when the message log is turned off.
+    private val messageCache: MessageCache
 ) : GuildApplicationCommandProvider {
 
     override fun declareGuildApplicationCommands(manager: GuildApplicationCommandManager) {
@@ -101,6 +104,8 @@ class LoggingCommand(
         }
 
         service.removeLogChannel(event.guild.idLong, type)
+        // Added: without the log there is no reason to keep the messages any longer.
+        if (type == LogChannelType.MESSAGE) messageCache.removeGuild(event.guild.idLong)
         event.replyLocalizedEphemeral(localizationContext, "logging.channel_removed").queue()
     }
 }

@@ -25,6 +25,11 @@ object LogMessages {
     // Discord allows 4000 characters per message, these limits keep every message well below.
     private const val MAX_VALUE_LENGTH = 1000
     private const val MAX_ROLES = 25
+    // Added: for messages with several texts, each of which can double by escaping.
+    private const val MAX_EDIT_LENGTH = 800
+    private const val MAX_REASON_LENGTH = 400
+    private const val MAX_EXCERPTS = 10
+    private const val MAX_EXCERPT_LENGTH = 100
 
     /** A member wrote into a catch zone. */
     fun catchZoneHit(
@@ -41,7 +46,7 @@ object LogMessages {
         "Aktion" to label(action),
         "Rolle" to roleId?.let { "<@&$it>" },
         "Dauer" to durationMinutes?.let(::duration),
-        "Grund" to reason?.let(::userText),
+        "Grund" to reason?.let { userText(it) },
         "Zeit" to time(Instant.now())
     )
 
@@ -63,7 +68,7 @@ object LogMessages {
         "Hinzugefügt" to roles(addedRoleIds),
         "Entfernt" to roles(removedRoleIds),
         "Dauer" to durationMinutes?.let(::duration),
-        "Grund" to reason?.let(::userText),
+        "Grund" to reason?.let { userText(it) },
         "Zeit" to time(executedAt)
     )
 
@@ -145,7 +150,7 @@ object LogMessages {
         "Ausgeführt von" to (moderatorId?.let(::user) ?: "Automatisch"),
         "Dauer" to durationMinutes?.let(::duration),
         "Kanal" to channelId?.let { "<#$it>" },
-        "Grund" to reason?.let(::userText),
+        "Grund" to reason?.let { userText(it) },
         "Zeit" to time(Instant.now())
     )
 
@@ -191,10 +196,99 @@ object LogMessages {
         "Benutzer" to user(userId),
         "Strafe" to "${label(action)} (#$punishmentId)",
         "Erteilt" to time(Instant.ofEpochMilli(executedAt)),
-        "Grund der Strafe" to reason?.let(::userText),
+        "Grund der Strafe" to reason?.let { userText(it) },
         "Einspruch" to userText(text),
         footer = "-# Zurücknehmen: `/punishment forgive` mit der Benutzer-ID $userId"
     )
+
+    /**
+     * Added: [oldText] is null if the message was not known, e.g. as it is older than the bot's
+     * start. Without [newText] the bot may not read message contents, and both are left out.
+     */
+    fun messageEdited(
+        authorId: Long, channelId: Long, link: String, oldText: String?, newText: String?
+    ): MessageCreateData = message(
+        "Nachricht bearbeitet", ORANGE,
+        "Benutzer" to user(authorId),
+        "Kanal" to "<#$channelId>",
+        // Shorter, as escaping can double the length and there are two texts.
+        "Vorher" to newText?.let {
+            if (oldText == null) "Nicht bekannt" else userText(oldText, MAX_EDIT_LENGTH) ?: "Kein Text"
+        },
+        "Nachher" to newText?.let { userText(it, MAX_EDIT_LENGTH) ?: "Kein Text" },
+        "Nachricht" to link,
+        "Zeit" to time(Instant.now())
+    )
+
+    /** Added: [entry] is null if the message was not known, Discord only tells its id. */
+    fun messageDeleted(entry: MessageCache.Entry?, channelId: Long): MessageCreateData = message(
+        "Nachricht gelöscht", RED,
+        "Benutzer" to (entry?.authorId?.let(::user) ?: "Nicht bekannt"),
+        "Kanal" to "<#$channelId>",
+        "Text" to entry?.text?.let { userText(it) },
+        "Anhänge" to entry?.let { files(it.attachments) },
+        "Zeit" to time(Instant.now())
+    )
+
+    /** Added: several messages deleted at once, with an excerpt of the [known] ones. */
+    fun messagesDeleted(count: Int, known: List<MessageCache.Entry>, channelId: Long): MessageCreateData = message(
+        "Mehrere Nachrichten gelöscht", RED,
+        "Anzahl" to "$count",
+        "Kanal" to "<#$channelId>",
+        "Auszug" to known.take(MAX_EXCERPTS)
+            .joinToString("") { entry ->
+                val text = entry.text?.let { ": " + (userText(it, MAX_EXCERPT_LENGTH) ?: "Kein Text") }
+                "\n<@${entry.authorId}>${text.orEmpty()}"
+            }
+            .ifEmpty { null },
+        "Zeit" to time(Instant.now())
+    )
+
+    /** Added: a member added or removed a reaction. */
+    fun reaction(added: Boolean, userId: Long, channelId: Long, link: String, emoji: String): MessageCreateData = message(
+        if (added) "Reaktion hinzugefügt" else "Reaktion entfernt", if (added) GREEN else GREY,
+        "Benutzer" to user(userId),
+        "Kanal" to "<#$channelId>",
+        "Emoji" to emoji,
+        "Nachricht" to link,
+        "Zeit" to time(Instant.now())
+    )
+
+    /** Added: a moderator removed all reactions of a message, or all with one [emoji]. */
+    fun reactionsCleared(channelId: Long, link: String, emoji: String?): MessageCreateData = message(
+        "Alle Reaktionen entfernt", GREY,
+        "Kanal" to "<#$channelId>",
+        "Emoji" to emoji,
+        "Nachricht" to link,
+        "Zeit" to time(Instant.now())
+    )
+
+    /** Added: [kind] is the changed name, e.g. "Nickname". Null means that there is none. */
+    fun nameChanged(kind: String, userId: Long, old: String?, new: String?): MessageCreateData = message(
+        "$kind geändert", BLUE,
+        "Benutzer" to user(userId),
+        "Vorher" to (old?.let { userText(it) } ?: "Keiner"),
+        "Nachher" to (new?.let { userText(it) } ?: "Keiner"),
+        "Zeit" to time(Instant.now())
+    )
+
+    /** Added: a change of the server, a channel or a role. The values of [fields] must be escaped. */
+    fun serverChange(
+        title: String,
+        fields: List<Pair<String, String?>>,
+        executorUserId: Long?,
+        reason: String?,
+        executedAt: TemporalAccessor
+    ): MessageCreateData = message(
+        title, BLUE,
+        *fields.toTypedArray(),
+        "Ausgeführt von" to (executorUserId?.let(::user) ?: "Unbekannt"),
+        "Grund" to reason?.let { userText(it, MAX_REASON_LENGTH) },
+        "Zeit" to time(executedAt)
+    )
+
+    private fun files(names: List<String>): String? =
+        names.takeIf { it.isNotEmpty() }?.let { userText(it.joinToString(", "), MAX_REASON_LENGTH) }
 
     /** [count] messages were not posted because too many arrived at once. */
     fun dropped(count: Int): MessageCreateData = message(
@@ -242,9 +336,9 @@ object LogMessages {
     }
 
     /** Text written by users: on one line, shortened, and without effect as markdown or mention. */
-    internal fun userText(text: String): String? {
+    internal fun userText(text: String, maxLength: Int = MAX_VALUE_LENGTH): String? {
         val line = text.replace(Regex("\\s+"), " ").trim()
-        val short = if (line.length > MAX_VALUE_LENGTH) line.take(MAX_VALUE_LENGTH - 1) + "…" else line
+        val short = if (line.length > maxLength) line.take(maxLength - 1) + "…" else line
         return short.replace(Regex("[\\\\*_~`|<\\[\\]]")) { "\\" + it.value }.ifEmpty { null }
     }
 

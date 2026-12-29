@@ -1,6 +1,7 @@
 package de.sparkarmy.service.gdpr
 
 import de.sparkarmy.data.DBContext
+import de.sparkarmy.data.cache.UserCacheView
 import de.sparkarmy.database.entity.DataDeletionRequestEntity
 import de.sparkarmy.database.entity.ModerationLogEntity
 import de.sparkarmy.database.entity.User
@@ -10,6 +11,7 @@ import de.sparkarmy.database.table.Members
 import de.sparkarmy.database.table.Users
 import de.sparkarmy.database.table.ModerationLogs
 import de.sparkarmy.model.honeypot.DeletionStatus
+import de.sparkarmy.service.logging.MessageCache
 import io.github.freya022.botcommands.api.core.service.annotations.BService
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.dao.id.EntityID
@@ -19,7 +21,13 @@ import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import java.time.Instant
 
 @BService
-class GdprService(private val dbContext: DBContext) {
+class GdprService(
+    private val dbContext: DBContext,
+    // Added: holds recent messages for the message log.
+    private val messageCache: MessageCache,
+    // Added: holds names and avatars of users.
+    private val userCacheView: UserCacheView
+) {
 
     /** Outcome of an admin decision on a request. Added so commands no longer report success blindly. */
     enum class ProcessResult {
@@ -122,9 +130,16 @@ class GdprService(private val dbContext: DBContext) {
      * - table_member: rows for the user deleted (guild-scoped when guildId is provided)
      * - table_moderation_log (guild-scoped when guildId is provided): reason and revert reason ->
      *   "[GELÖSCHT DSGVO]" where the user is the target; executor/reverted-by -> null where it is the user
+     * - user cache: entry of the user forgotten (always global)
+     * - message cache: messages of the user forgotten (guild-scoped when guildId is provided)
      * - table_data_deletion_request: retained as audit proof
      */
     suspend fun eraseUserData(userId: Long, guildId: Long?) = dbContext.doTransaction {
+        // Added: in memory only, so it does not depend on the transaction.
+        messageCache.removeUser(userId, guildId)
+        // Added: otherwise the old name would stay available until the entry expires.
+        userCacheView.remove(userId)
+
         User.findById(userId)?.let {
             it.username = "[GELÖSCHT]"
             it.displayName = null

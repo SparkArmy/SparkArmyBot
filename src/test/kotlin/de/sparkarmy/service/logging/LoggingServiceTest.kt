@@ -40,6 +40,21 @@ class LoggingServiceTest {
         assertNull(service.getLogChannel(1L))
     }
 
+    // Added: channels are cached, but changes by commands take effect at once.
+    @Test
+    fun `cached channels are reloaded after a change or the TTL`() = runBlockingTest {
+        val db = testDb()
+        val service = LoggingService(db)
+        service.setLogChannel(1L, 100L)
+        assertEquals(100L, service.getLogChannel(1L))
+
+        // Another instance stands for a change directly in the database.
+        LoggingService(db).setLogChannel(1L, 200L)
+        assertEquals(100L, service.getLogChannel(1L))
+        service.cacheTtl = kotlin.time.Duration.ZERO
+        assertEquals(200L, service.getLogChannel(1L))
+    }
+
     @Test
     fun `multiple types per guild are independent`() = runBlockingTest {
         val db = testDb()

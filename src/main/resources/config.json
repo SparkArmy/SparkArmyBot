@@ -3,7 +3,8 @@
     "clientId": "your discord client-id",
     "token": "your bot token",
     "secret": "your o-auth secret",
-    "redirect": "your redirect url"
+    "redirect": "your redirect url",
+    "messageContent": false
   },
   "database": {
     "host": "your postgres host",

@@ -14,6 +14,12 @@ data class Discord(
     val token: String,
     val secret: String,
     val redirect: String,
+    /**
+     * Added: whether the bot asks for the privileged intent MESSAGE_CONTENT, to show texts in the
+     * message log. Off by default: Discord refuses the connection if the intent is not enabled in
+     * the Developer Portal, and has to approve it for bots with 10,000 users or more.
+     */
+    val messageContent: Boolean = false,
 )
 
 data class Database(

@@ -21,5 +21,7 @@ class ConfigTest {
         )
 
         assertEquals("id", config.discord.clientId)
+        // Added: existing files do not ask for the privileged intent.
+        assertEquals(false, config.discord.messageContent)
     }
 }

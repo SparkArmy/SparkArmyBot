@@ -1,6 +1,8 @@
 package de.sparkarmy.service.gdpr
 
+import de.sparkarmy.data.cache.UserCacheView
 import de.sparkarmy.createTestSchema
+import de.sparkarmy.service.logging.MessageCache
 import de.sparkarmy.testDb
 import de.sparkarmy.database.entity.DataDeletionRequestEntity
 import de.sparkarmy.database.entity.Guild
@@ -33,7 +35,7 @@ class GdprServiceTest {
     fun `createRequest returns generated id and persists PENDING request`() = runBlockingTest {
         val db = testDb()
         db.createTestSchema()
-        val service = GdprService(db)
+        val service = GdprService(db, MessageCache(), UserCacheView(db))
 
         val requestId = service.createRequest(123L, 999L, "test reason")
 
@@ -53,7 +55,7 @@ class GdprServiceTest {
     fun `listPending returns only pending requests for the guild, newest first`() = runBlockingTest {
         val db = testDb()
         db.createTestSchema()
-        val service = GdprService(db)
+        val service = GdprService(db, MessageCache(), UserCacheView(db))
 
         val guildA = 1L
         val guildB = 2L
@@ -82,7 +84,7 @@ class GdprServiceTest {
     fun `processRequest completes the request and anonymizes moderation logs when approved`() = runBlockingTest {
         val db = testDb()
         db.createTestSchema()
-        val service = GdprService(db)
+        val service = GdprService(db, MessageCache(), UserCacheView(db))
 
         val requestId = service.createRequest(42L, 5L, "reason")
         db.doTransaction {
@@ -113,7 +115,7 @@ class GdprServiceTest {
     fun `processRequest sets REJECTED when not approved`() = runBlockingTest {
         val db = testDb()
         db.createTestSchema()
-        val service = GdprService(db)
+        val service = GdprService(db, MessageCache(), UserCacheView(db))
 
         val requestId = service.createRequest(42L, 5L, "reason")
         // Changed: decisions are scoped to the request's guild and report their outcome.
@@ -128,7 +130,7 @@ class GdprServiceTest {
     fun `processRequest missing request is a no-op`() = runBlockingTest {
         val db = testDb()
         db.createTestSchema()
-        val service = GdprService(db)
+        val service = GdprService(db, MessageCache(), UserCacheView(db))
 
         // Should not throw, and (changed) reports that nothing was found.
         assertEquals(
@@ -141,7 +143,7 @@ class GdprServiceTest {
     fun `getLatestRequest returns null when no request exists`() = runBlockingTest {
         val db = testDb()
         db.createTestSchema()
-        val service = GdprService(db)
+        val service = GdprService(db, MessageCache(), UserCacheView(db))
 
         val result = service.getLatestRequest(999L, 5L)
         assertNull(result)
@@ -151,7 +153,7 @@ class GdprServiceTest {
     fun `getLatestRequest returns latest request for user in guild`() = runBlockingTest {
         val db = testDb()
         db.createTestSchema()
-        val service = GdprService(db)
+        val service = GdprService(db, MessageCache(), UserCacheView(db))
 
         val userId = 42L
         val guildId = 5L
@@ -169,7 +171,7 @@ class GdprServiceTest {
     fun `eraseUserData anonymizes user row`() = runBlockingTest {
         val db = testDb()
         db.createTestSchema()
-        val service = GdprService(db)
+        val service = GdprService(db, MessageCache(), UserCacheView(db))
 
         val userId = 7L
         db.doTransaction {
@@ -194,7 +196,7 @@ class GdprServiceTest {
     fun `eraseUserData deletes member rows for user`() = runBlockingTest {
         val db = testDb()
         db.createTestSchema()
-        val service = GdprService(db)
+        val service = GdprService(db, MessageCache(), UserCacheView(db))
 
         val userId = 7L
         db.doTransaction {
@@ -214,7 +216,7 @@ class GdprServiceTest {
     fun `eraseUserData respects guild scope parameter without crashing`() = runBlockingTest {
         val db = testDb()
         db.createTestSchema()
-        val service = GdprService(db)
+        val service = GdprService(db, MessageCache(), UserCacheView(db))
 
         val userId = 7L
         db.doTransaction {
@@ -235,7 +237,7 @@ class GdprServiceTest {
     fun `eraseUserData anonymizes moderation logs`() = runBlockingTest {
         val db = testDb()
         db.createTestSchema()
-        val service = GdprService(db)
+        val service = GdprService(db, MessageCache(), UserCacheView(db))
 
         val userId = 42L
         db.doTransaction {
@@ -261,11 +263,27 @@ class GdprServiceTest {
         assertNull(logs.first().executorUserId)
     }
 
+    // Added: cached personal data must not outlive the erasure.
+    @Test
+    fun `eraseUserData empties the caches`() = runBlockingTest {
+        val db = testDb()
+        val messages = MessageCache()
+        val users = UserCacheView(db)
+        db.doTransaction { User.new(7L) { username = "testuser" } }
+        users.getById(7L)
+        messages.put(1L, MessageCache.Entry(1L, 7L, "text"))
+
+        GdprService(db, messages, users).eraseUserData(7L, null)
+
+        assertFalse(7L in users)
+        assertNull(messages.get(1L))
+    }
+
     @Test
     fun `eraseUserData is idempotent`() = runBlockingTest {
         val db = testDb()
         db.createTestSchema()
-        val service = GdprService(db)
+        val service = GdprService(db, MessageCache(), UserCacheView(db))
 
         val userId = 7L
         db.doTransaction {
@@ -288,7 +306,7 @@ class GdprServiceTest {
     @Test
     fun `another guild cannot read or decide a request`() = runBlockingTest {
         val db = testDb()
-        val service = GdprService(db)
+        val service = GdprService(db, MessageCache(), UserCacheView(db))
         val requestId = service.createRequest(42L, 5L, "reason")
         db.doTransaction { User.new(42L) { username = "testuser" } }
 
@@ -302,7 +320,7 @@ class GdprServiceTest {
     @Test
     fun `finished requests cannot be decided again`() = runBlockingTest {
         val db = testDb()
-        val service = GdprService(db)
+        val service = GdprService(db, MessageCache(), UserCacheView(db))
 
         val rejected = service.createRequest(42L, 5L, "reason")
         service.processRequest(rejected, 5L, approved = false, processedBy = 1L)
@@ -319,7 +337,7 @@ class GdprServiceTest {
     @Test
     fun `eraseUserData with a guild only touches that guild`() = runBlockingTest {
         val db = testDb()
-        val service = GdprService(db)
+        val service = GdprService(db, MessageCache(), UserCacheView(db))
         val userId = 42L
         db.doTransaction {
             User.new(userId) { username = "testuser" }.flush()

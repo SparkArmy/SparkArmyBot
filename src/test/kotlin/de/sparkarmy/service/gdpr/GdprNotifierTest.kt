@@ -1,9 +1,11 @@
 package de.sparkarmy.service.gdpr
 
+import de.sparkarmy.data.cache.UserCacheView
 import de.sparkarmy.model.LogChannelType
 import de.sparkarmy.service.logging.LogMessageSender
 import de.sparkarmy.service.logging.LogMessages
 import de.sparkarmy.service.logging.LoggingService
+import de.sparkarmy.service.logging.MessageCache
 import de.sparkarmy.testDb
 import io.mockk.every
 import io.mockk.mockk
@@ -43,7 +45,7 @@ class GdprNotifierTest {
 
     private val db = testDb()
     private val logging = LoggingService(db)
-    private val service = GdprService(db)
+    private val service = GdprService(db, MessageCache(), UserCacheView(db))
     private val notifier = GdprNotifier(service, logging, LogMessageSender())
 
     private fun textChannel(id: Long, canTalk: Boolean = true) = mockk<TextChannel> {

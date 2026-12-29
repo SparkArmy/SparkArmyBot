@@ -70,51 +70,33 @@ class GdprService(private val dbContext: DBContext) {
         findInGuild(requestId, guildId)
     }
 
+    /** Added: remembers the log message of a request, to remove its buttons once it is closed. */
+    suspend fun setLogMessage(requestId: Long, channelId: Long, messageId: Long) = dbContext.doTransaction {
+        DataDeletionRequestEntity.findById(requestId)?.let {
+            it.logChannelId = channelId
+            it.logMessageId = messageId
+        }
+    }
+
     private fun findInGuild(requestId: Long, guildId: Long): DataDeletionRequestEntity? =
         DataDeletionRequestEntity.findById(requestId)?.takeIf { it.guildId == guildId }
 
     /**
-     * Approves or rejects a PENDING request of [guildId]. Approval erases the user's data.
+     * Decides a PENDING request of [guildId] and thereby finishes it. Approval erases the user's data.
+     *
+     * Changed: approval leads straight to COMPLETED instead of APPROVED, as nothing is left to do
+     * afterwards. The separate completeRequest and the helper shared with it are gone.
      */
     suspend fun processRequest(
         requestId: Long,
         guildId: Long,
         approved: Boolean,
         processedBy: Long?
-    ): ProcessResult = decide(
-        requestId,
-        guildId,
-        // Changed: only pending requests can be decided, e.g. erased data cannot be "rejected" afterwards.
-        allowed = setOf(DeletionStatus.PENDING),
-        newStatus = if (approved) DeletionStatus.APPROVED else DeletionStatus.REJECTED,
-        processedBy = processedBy,
-        erase = approved
-    )
-
-    /**
-     * Marks a PENDING or APPROVED request of [guildId] as COMPLETED and erases/anonymizes the user's data.
-     */
-    suspend fun completeRequest(requestId: Long, guildId: Long, processedBy: Long?): ProcessResult = decide(
-        requestId,
-        guildId,
-        allowed = setOf(DeletionStatus.PENDING, DeletionStatus.APPROVED),
-        newStatus = DeletionStatus.COMPLETED,
-        processedBy = processedBy,
-        erase = true
-    )
-
-    // Added: shared by both decisions so the guild check cannot be forgotten.
-    // Before, any admin could process (and thereby erase data for) requests of other servers by id.
-    private suspend fun decide(
-        requestId: Long,
-        guildId: Long,
-        allowed: Set<DeletionStatus>,
-        newStatus: DeletionStatus,
-        processedBy: Long?,
-        erase: Boolean
     ): ProcessResult = dbContext.doTransaction {
+        // The guild is checked, otherwise any admin could erase data for requests of other servers.
         val request = findInGuild(requestId, guildId) ?: return@doTransaction ProcessResult.NOT_FOUND
-        if (allowed.none { it.ordinal == request.deletionStatus }) return@doTransaction ProcessResult.INVALID_STATE
+        // Only pending requests can be decided, e.g. erased data cannot be "rejected" afterwards.
+        if (request.deletionStatus != DeletionStatus.PENDING.ordinal) return@doTransaction ProcessResult.INVALID_STATE
 
         // Added: ddr_processed_by references table_user, the admin may not have a row yet.
         // Flushed right away so it exists before the request is updated.
@@ -122,11 +104,11 @@ class GdprService(private val dbContext: DBContext) {
             User.new(processedBy) { username = "Unknown User" }.flush()
         }
 
-        request.deletionStatus = newStatus.ordinal
+        request.deletionStatus = (if (approved) DeletionStatus.COMPLETED else DeletionStatus.REJECTED).ordinal
         request.processedBy = processedBy
         request.processedAt = Instant.now().toEpochMilli()
 
-        if (erase) {
+        if (approved) {
             eraseUserData(request.userId, request.guildId)
         }
         ProcessResult.SUCCESS

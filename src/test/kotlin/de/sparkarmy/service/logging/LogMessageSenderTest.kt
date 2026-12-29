@@ -18,13 +18,17 @@ import net.dv8tion.jda.api.exceptions.ErrorResponseException
 import net.dv8tion.jda.api.requests.ErrorResponse
 import net.dv8tion.jda.api.requests.RestAction
 import net.dv8tion.jda.api.requests.restaction.MessageCreateAction
+import net.dv8tion.jda.api.requests.restaction.MessageEditAction
 import net.dv8tion.jda.api.requests.restaction.WebhookAction
 import net.dv8tion.jda.api.requests.restaction.WebhookMessageCreateAction
+import net.dv8tion.jda.api.requests.restaction.WebhookMessageEditAction
 import net.dv8tion.jda.api.utils.messages.MessageCreateData
+import net.dv8tion.jda.api.utils.messages.MessageEditData
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Test
+import java.time.Instant
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
 
@@ -32,7 +36,7 @@ import java.util.concurrent.CountDownLatch
 class LogMessageSenderTest {
 
     private val sender = LogMessageSender()
-    private val message = LogMessages.gdprRequest(1L, 2L)
+    private val message = LogMessages.gdprRequest(1L, 2L, Instant.EPOCH)
 
     private fun <T> done(value: T): CompletableFuture<T> = CompletableFuture.completedFuture(value)
     private fun <T> failed(error: Throwable): CompletableFuture<T> = CompletableFuture.failedFuture(error)
@@ -97,7 +101,7 @@ class LogMessageSenderTest {
         val own = webhook()
         val channel = channel(existing = listOf(foreign, own))
 
-        assertSame(channel, sender.send(listOf(channel), message))
+        assertSame(channel, sender.send(listOf(channel), message)?.channel)
         sender.send(listOf(channel), message)
 
         verify(exactly = 2) { own.sendMessage(message) }
@@ -124,7 +128,7 @@ class LogMessageSenderTest {
         val replacement = webhook()
         val channel = channel(created = listOf(deleted, replacement))
 
-        assertSame(channel, sender.send(listOf(channel), message))
+        assertSame(channel, sender.send(listOf(channel), message)?.channel)
 
         verify(exactly = 1) { deleted.sendMessage(message) }
         verify(exactly = 1) { replacement.sendMessage(message) }
@@ -135,7 +139,7 @@ class LogMessageSenderTest {
     fun `without the permission the bot posts itself`() = runBlocking<Unit> {
         val channel = channel(allowed = false)
 
-        assertSame(channel, sender.send(listOf(channel), message))
+        assertSame(channel, sender.send(listOf(channel), message)?.channel)
 
         verify(exactly = 0) { channel.retrieveWebhooks() }
         channel.verifyBotPosts(1)
@@ -161,7 +165,7 @@ class LogMessageSenderTest {
             every { parentChannel } returns (parent as IThreadContainerUnion)
         }
 
-        assertSame(thread, sender.send(listOf(thread), message))
+        assertSame(thread, sender.send(listOf(thread), message)?.channel)
 
         verify(exactly = 1) { own.sendMessage(message) }
         // The mock returns the same action for every message.
@@ -174,8 +178,34 @@ class LogMessageSenderTest {
         val broken = channel(id = 10L, allowed = false, botWorks = false)
         val working = channel(id = 11L, allowed = false)
 
-        assertSame(working, sender.send(listOf(broken, working), message))
+        assertSame(working, sender.send(listOf(broken, working), message)?.channel)
         assertNull(sender.send(listOf(broken), message))
+    }
+
+    // Added: editing, used to remove buttons.
+    @Test
+    fun `messages are edited by the webhook, or by the bot if the webhook did not post them`() = runBlocking<Unit> {
+        fun webhookEdit(result: CompletableFuture<Message>) = mockk<WebhookMessageEditAction<Message>> {
+            every { setAllowedMentions(any()) } returns this
+            every { submit(true) } returns result
+        }
+        val botEdit = mockk<MessageEditAction> {
+            every { setAllowedMentions(any()) } returns this
+            every { submit(true) } returns done(mockk())
+        }
+        val own = webhook()
+        val accepted = webhookEdit(done(mockk()))
+        val unknown = webhookEdit(failed(discordError(ErrorResponse.UNKNOWN_MESSAGE)))
+        every { own.editMessageById(1L, any<MessageEditData>()) } returns accepted
+        every { own.editMessageById(2L, any<MessageEditData>()) } returns unknown
+        val channel = channel(existing = listOf(own))
+        every { channel.editMessageById(any<Long>(), any<MessageEditData>()) } returns botEdit
+
+        assertEquals(true, sender.edit(channel, 1L, message))
+        verify(exactly = 0) { channel.editMessageById(any<Long>(), any<MessageEditData>()) }
+
+        assertEquals(true, sender.edit(channel, 2L, message))
+        verify(exactly = 1) { channel.editMessageById(2L, any<MessageEditData>()) }
     }
 
     @Test

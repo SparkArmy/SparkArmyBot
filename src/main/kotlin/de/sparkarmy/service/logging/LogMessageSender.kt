@@ -18,6 +18,7 @@ import net.dv8tion.jda.api.entities.channel.middleman.GuildMessageChannel
 import net.dv8tion.jda.api.exceptions.ErrorResponseException
 import net.dv8tion.jda.api.requests.ErrorResponse
 import net.dv8tion.jda.api.utils.messages.MessageCreateData
+import net.dv8tion.jda.api.utils.messages.MessageEditData
 import java.time.Duration
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
@@ -33,6 +34,9 @@ private val logger = KotlinLogging.logger {}
  */
 @BService
 class LogMessageSender {
+
+    /** A posted [message] and the [channel] it was posted to. */
+    class Sent(val channel: GuildMessageChannel, val message: Message)
 
     private class Job(val channels: List<GuildMessageChannel>, val message: MessageCreateData)
 
@@ -102,16 +106,16 @@ class LogMessageSender {
     }
 
     /**
-     * Sends [message] to the first of [channels] which accepts it and returns that channel,
-     * or null if none did. Failures are logged, not thrown.
+     * Sends [message] to the first of [channels] which accepts it and returns where it was
+     * posted, or null if none did. Failures are logged, not thrown.
      */
-    suspend fun send(channels: List<GuildMessageChannel>, message: MessageCreateData): GuildMessageChannel? {
+    suspend fun send(channels: List<GuildMessageChannel>, message: MessageCreateData): Sent? {
         for (channel in channels) {
             try {
-                if (!sendByWebhook(channel, message)) {
-                    channel.sendMessage(message).setAllowedMentions(emptyList<Message.MentionType>()).await()
-                }
-                return channel
+                // Changed: the message is returned as well, its id is needed to edit it later.
+                val sent = sendByWebhook(channel, message)
+                    ?: channel.sendMessage(message).setAllowedMentions(emptyList<Message.MentionType>()).await()
+                return Sent(channel, sent)
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 logger.warn { "Failed to post a log message to channel ${channel.idLong}: $e" }
@@ -121,13 +125,42 @@ class LogMessageSender {
         return null
     }
 
-    /** Returns false if the message was not sent and the bot has to send it itself. */
-    private suspend fun sendByWebhook(channel: GuildMessageChannel, message: MessageCreateData): Boolean {
-        val container = webhookContainer(channel) ?: return false
+    /**
+     * Added: replaces the content of a message posted by [send]. Returns false if that failed, e.g.
+     * because the message or the webhook it was posted with has been deleted.
+     */
+    suspend fun edit(channel: GuildMessageChannel, messageId: Long, message: MessageCreateData): Boolean {
+        val data = MessageEditData.fromCreateData(message)
+        try {
+            val webhook = webhookContainer(channel)?.let { webhookOf(it) }
+            if (webhook != null) {
+                val action = webhook.editMessageById(messageId, data)
+                    .setAllowedMentions(emptyList<Message.MentionType>())
+                if (channel is ThreadChannel) action.setThreadId(channel.idLong)
+                action.await()
+                return true
+            }
+        } catch (e: ErrorResponseException) {
+            // The bot may have posted the message itself, so it gets a try as well.
+            logger.debug { "Webhook could not edit message $messageId in channel ${channel.idLong}: $e" }
+        }
+        return try {
+            channel.editMessageById(messageId, data).setAllowedMentions(emptyList<Message.MentionType>()).await()
+            true
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            logger.warn { "Failed to edit log message $messageId in channel ${channel.idLong}: $e" }
+            false
+        }
+    }
+
+    /** Returns null if the message was not sent and the bot has to send it itself. */
+    private suspend fun sendByWebhook(channel: GuildMessageChannel, message: MessageCreateData): Message? {
+        val container = webhookContainer(channel) ?: return null
 
         // A webhook deleted in Discord is only noticed when sending, so replace it once.
         repeat(2) {
-            val webhook = webhookOf(container) ?: return false
+            val webhook = webhookOf(container) ?: return null
             try {
                 val action = webhook.sendMessage(message)
                     .setAllowedMentions(emptyList<Message.MentionType>())
@@ -135,20 +168,19 @@ class LogMessageSender {
                     .setAvatarUrl(container.jda.selfUser.effectiveAvatarUrl)
                 // The webhook belongs to the parent channel, the thread is only its target.
                 if (channel is ThreadChannel) action.setThreadId(channel.idLong)
-                action.await()
-                return true
+                return action.await()
             } catch (e: ErrorResponseException) {
                 if (e.errorResponse != ErrorResponse.UNKNOWN_WEBHOOK &&
                     e.errorResponse != ErrorResponse.INVALID_WEBHOOK_TOKEN
                 ) {
                     logger.warn { "Webhook of channel ${container.idLong} failed, the bot posts itself: $e" }
-                    return false
+                    return null
                 }
                 // Only this instance, another coroutine may have replaced it already.
                 webhooks.remove(container.idLong, webhook)
             }
         }
-        return false
+        return null
     }
 
     /** The bot's own webhook of [container], or null if there is none and none can be created. */

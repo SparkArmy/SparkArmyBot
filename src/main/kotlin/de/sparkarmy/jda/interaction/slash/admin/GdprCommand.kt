@@ -1,29 +1,33 @@
 package de.sparkarmy.jda.interaction.slash.admin
 
 import de.sparkarmy.data.cache.UserCacheView
-import de.sparkarmy.database.entity.DataDeletionRequestEntity
-import de.sparkarmy.model.LogChannelType
 import de.sparkarmy.model.honeypot.DeletionStatus
+import de.sparkarmy.service.gdpr.GdprNotifier
 import de.sparkarmy.service.gdpr.GdprService
-import de.sparkarmy.service.logging.LogMessageSender
-import de.sparkarmy.service.logging.LogMessages
-import de.sparkarmy.service.logging.LoggingService
+import dev.freya02.botcommands.jda.ktx.components.into
+import dev.freya02.botcommands.jda.ktx.coroutines.await
 import io.github.freya022.botcommands.api.commands.annotations.Command
 import io.github.freya022.botcommands.api.commands.application.provider.GuildApplicationCommandManager
 import io.github.freya022.botcommands.api.commands.application.provider.GuildApplicationCommandProvider
 import io.github.freya022.botcommands.api.commands.application.slash.GuildSlashEvent
+import io.github.freya022.botcommands.api.components.Button
+import io.github.freya022.botcommands.api.components.Buttons
+import io.github.freya022.botcommands.api.components.annotations.ComponentData
+import io.github.freya022.botcommands.api.components.annotations.JDAButtonListener
+import io.github.freya022.botcommands.api.components.event.ButtonEvent
 import io.github.freya022.botcommands.api.core.service.annotations.BService
 import io.github.freya022.botcommands.api.localization.annotations.LocalizationBundle
 import io.github.freya022.botcommands.api.localization.context.AppLocalizationContext
+import io.github.freya022.botcommands.api.localization.context.localizeUser
 import io.github.freya022.botcommands.api.localization.context.replyLocalizedEphemeral
 import io.github.oshai.kotlinlogging.KotlinLogging
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.CancellationException
 import net.dv8tion.jda.api.Permission
-import net.dv8tion.jda.api.entities.Guild
-import net.dv8tion.jda.api.entities.channel.middleman.GuildMessageChannel
-import net.dv8tion.jda.api.requests.RestAction
+import net.dv8tion.jda.api.components.MessageTopLevelComponent
+import net.dv8tion.jda.api.entities.Message
+import net.dv8tion.jda.api.utils.messages.MessageEditData
 import java.time.Instant
+import kotlin.time.Duration.Companion.minutes
 
 private val logger = KotlinLogging.logger {}
 
@@ -31,16 +35,20 @@ private val logger = KotlinLogging.logger {}
  * Command: /gdpr
  *
  * GDPR compliance: Allows users to request deletion of their logged data and
- * administrators to approve/reject/complete those requests.
+ * administrators to approve or reject those requests.
+ *
+ * Changed: both decisions finish the request. The former "complete" step is gone, it only erased
+ * the data a second time after "approve" had done so already.
  */
 @Command
 @BService
 class GdprCommand(
     private val service: GdprService,
     private val userCacheView: UserCacheView,
-    private val loggingService: LoggingService,
-    // Added: posts the notification through the log channel's webhook.
-    private val logMessageSender: LogMessageSender,
+    // Changed: posting moved to the notifier, which the buttons use as well.
+    private val notifier: GdprNotifier,
+    // Added: approve and reject buttons of the log message.
+    private val buttons: Buttons,
 ) : GuildApplicationCommandProvider {
 
     override fun declareGuildApplicationCommands(manager: GuildApplicationCommandManager) {
@@ -59,11 +67,6 @@ class GdprCommand(
                 customOption("localizationContext")
             }
             subcommand("reject", ::reject) {
-                userPermissions += Permission.ADMINISTRATOR
-                option("requestId") { }
-                customOption("localizationContext")
-            }
-            subcommand("complete", ::complete) {
                 userPermissions += Permission.ADMINISTRATOR
                 option("requestId") { }
                 customOption("localizationContext")
@@ -104,72 +107,9 @@ class GdprCommand(
         // 3 second reply window.
         event.replyLocalizedEphemeral(localizationContext, "gdpr.request_received").queue()
 
-        // Notification must never fail the request creation.
-        try {
-            notifyGdprChannel(event.guild, userId, requestId)
-        } catch (e: Exception) {
-            logger.warn { "GDPR notification failed for request $requestId in guild $guildId: $e" }
-        }
-    }
-
-    /**
-     * Posts the GDPR deletion request into the guild's GDPR-typed log channel,
-     * falling back to the system channel and then the first text channel the
-     * bot can send in.
-     *
-     * Changed: the fallback is only persisted if no GDPR channel is configured. It used to replace
-     * a configured one, so a short permission problem redirected all later requests for good.
-     * Changed: takes the guild instead of the event and is internal, so it can be tested.
-     */
-    internal suspend fun notifyGdprChannel(
-        guild: Guild,
-        userId: Long,
-        requestId: Long
-    ) {
-        val guildId = guild.idLong
-
-        // Changed: every channel type /logging accepts can be used, others than text channels
-        // were skipped silently.
-        val gdprChannelId = loggingService.getLogChannel(guildId, LogChannelType.GDPR)
-        val configured = gdprChannelId?.let { guild.getChannelById(GuildMessageChannel::class.java, it) }
-        val candidates = listOfNotNull(
-            configured,
-            guild.systemChannel,
-            guild.textChannels.firstOrNull { it.canTalk() }
-        ).filter { it.canTalk() }.distinctBy { it.idLong }
-
-        if (candidates.isEmpty()) {
-            logger.warn { "No notification channel available for GDPR request $requestId in guild $guildId" }
-            return
-        }
-
-        // Changed: posted as a container through the channel's webhook. Awaited instead of queued,
-        // because the channel actually used is persisted below.
-        val usedChannelId = logMessageSender.send(candidates, LogMessages.gdprRequest(userId, requestId))?.idLong
-        if (usedChannelId == null) {
-            logger.warn { "Could not deliver GDPR notification for request $requestId in guild $guildId" }
-            return
-        }
-
-        // Changed: a configured channel is never replaced, only an admin may do that via /logging.
-        if (gdprChannelId != null) {
-            if (gdprChannelId != usedChannelId) {
-                logger.warn { "GDPR channel $gdprChannelId of guild $guildId is not usable, request $requestId was posted to $usedChannelId" }
-            }
-        } else {
-            // Persist the fallback channel as the GDPR-typed channel for future requests.
-            try {
-                loggingService.setLogChannel(guildId, usedChannelId, LogChannelType.GDPR)
-            } catch (e: Exception) {
-                logger.warn { "Failed to persist GDPR fallback channel $usedChannelId for guild $guildId: $e" }
-            }
-        }
-    }
-
-    private suspend fun <T> RestAction<T>.await(): T = coroutineScope {
-        val result = CompletableDeferred<T>()
-        queue({ result.complete(it) }, { result.completeExceptionally(it) })
-        result.await()
+        // Changed: the message has buttons to decide the request. Failures are only logged.
+        val request = service.getRequest(requestId, guildId) ?: return
+        notifier.announceRequest(event.guild, request, requestButtons(requestId))
     }
 
     /**
@@ -206,21 +146,6 @@ class GdprCommand(
         requestId: String? = null
     ) = process(event, localizationContext, requestId, approved = false, "gdpr.rejected")
 
-    suspend fun complete(
-        event: GuildSlashEvent,
-        @LocalizationBundle("EventMessages") localizationContext: AppLocalizationContext,
-        requestId: String? = null
-    ) {
-        if (!requireAdmin(event, localizationContext)) return
-        val id = requestId?.toLongOrNull() ?: run {
-            event.replyLocalizedEphemeral(localizationContext, "gdpr.invalid_id").queue()
-            return
-        }
-        // Changed: scoped to this guild, and "not found"/"invalid state" no longer report success.
-        val result = service.completeRequest(id, event.guild.idLong, event.user.idLong)
-        replyOutcome(event, localizationContext, id, result, "gdpr.completed")
-    }
-
     /**
      * Returns the invoking user's latest deletion request status (ephemeral, no admin required).
      */
@@ -246,7 +171,8 @@ class GdprCommand(
 
         val statusLabel = when (deletionStatus) {
             DeletionStatus.PENDING -> localizationContext.localizeUser("gdpr.status_pending")
-            DeletionStatus.APPROVED -> localizationContext.localizeUser("gdpr.status_approved")
+            // Changed: requests approved before the simplification have their data erased as well.
+            DeletionStatus.APPROVED,
             DeletionStatus.COMPLETED -> localizationContext.localizeUser("gdpr.status_completed")
             DeletionStatus.REJECTED -> localizationContext.localizeUser("gdpr.status_rejected")
         }
@@ -286,7 +212,10 @@ class GdprCommand(
         replyOutcome(event, ctx, id, result, successKey)
     }
 
-    /** Answers the admin according to [result] and informs the requester after a successful decision. */
+    /**
+     * Answers the admin according to [result]. After a successful decision, the outcome is posted to
+     * the GDPR log channel and the requester is informed.
+     */
     private suspend fun replyOutcome(
         event: GuildSlashEvent,
         ctx: AppLocalizationContext,
@@ -294,48 +223,142 @@ class GdprCommand(
         result: GdprService.ProcessResult,
         successKey: String
     ) {
-        val key = when (result) {
-            GdprService.ProcessResult.SUCCESS -> successKey
-            GdprService.ProcessResult.NOT_FOUND -> "gdpr.not_found"
-            GdprService.ProcessResult.INVALID_STATE -> "gdpr.invalid_state"
+        event.replyLocalizedEphemeral(ctx, outcomeKey(result, successKey)).queue()
+        if (result != GdprService.ProcessResult.SUCCESS) return
+
+        val request = service.getRequest(requestId, event.guild.idLong) ?: return
+        // Added: the buttons below the log message are of no use anymore.
+        notifier.closeRequestMessage(event.guild, request)
+        notifier.announceOutcome(event.guild, request, event.user.idLong)
+        notifier.notifyRequester(event.jda, event.guild, request)
+    }
+
+    private fun outcomeKey(result: GdprService.ProcessResult, successKey: String): String = when (result) {
+        GdprService.ProcessResult.SUCCESS -> successKey
+        GdprService.ProcessResult.NOT_FOUND -> "gdpr.not_found"
+        GdprService.ProcessResult.INVALID_STATE -> "gdpr.invalid_state"
+    }
+
+    // Added: everything below handles the buttons of the log message.
+
+    /** The buttons work after a restart and until the request is closed. */
+    private suspend fun requestButtons(requestId: Long): List<Button> = listOf(
+        buttons.success("Annehmen").persistent {
+            bindTo(APPROVE_BUTTON, requestId)
+            noTimeout()
+        },
+        buttons.danger("Ablehnen").persistent {
+            bindTo(REJECT_BUTTON, requestId)
+            noTimeout()
         }
-        event.replyLocalizedEphemeral(ctx, key).queue()
-        if (result == GdprService.ProcessResult.SUCCESS) notifyRequesterOfOutcome(requestId, event)
+    )
+
+    /** Asks for confirmation first, the erased data cannot be restored. */
+    @JDAButtonListener(APPROVE_BUTTON)
+    suspend fun onApproveButton(
+        event: ButtonEvent,
+        @ComponentData requestId: Long,
+        @LocalizationBundle("EventMessages") localizationContext: AppLocalizationContext
+    ) {
+        val guild = event.guild ?: return
+        if (!checkButtonAdmin(event, localizationContext)) return
+        event.deferEdit().await()
+
+        val request = service.getRequest(requestId, guild.idLong)
+        if (request?.deletionStatus != DeletionStatus.PENDING.ordinal) {
+            // Already closed, but its message could not be updated then.
+            decideByButton(event, event, requestId, approved = true, localizationContext)
+            return
+        }
+
+        val confirm = buttons.danger(localizationContext.localizeUser("gdpr.confirm_button")).ephemeral {
+            singleUse = true
+            // Well below the 15 minutes in which the log message can be edited through its event.
+            timeout(CONFIRM_TIMEOUT)
+            bindTo { confirmEvent ->
+                // The permission may be gone since the first click.
+                if (checkButtonAdmin(confirmEvent, localizationContext)) {
+                    confirmEvent.deferEdit().await()
+                    decideByButton(event, confirmEvent, requestId, approved = true, localizationContext)
+                }
+            }
+        }
+        event.hook.sendMessage(localizationContext.localizeUser("gdpr.confirm_approve", "id" to requestId))
+            .setComponents(confirm.into())
+            .setEphemeral(true)
+            .await()
+    }
+
+    /** Needs no confirmation, the user can simply ask again. */
+    @JDAButtonListener(REJECT_BUTTON)
+    suspend fun onRejectButton(
+        event: ButtonEvent,
+        @ComponentData requestId: Long,
+        @LocalizationBundle("EventMessages") localizationContext: AppLocalizationContext
+    ) {
+        if (!checkButtonAdmin(event, localizationContext)) return
+        event.deferEdit().await()
+        decideByButton(event, event, requestId, approved = false, localizationContext)
+    }
+
+    // The log channel can be readable for everyone, so the buttons have to check it themselves.
+    private suspend fun checkButtonAdmin(event: ButtonEvent, ctx: AppLocalizationContext): Boolean {
+        if (event.member?.hasPermission(Permission.ADMINISTRATOR) == true) return true
+        event.reply(ctx.localizeUser("gdpr.permission_denied")).setEphemeral(true).await()
+        return false
     }
 
     /**
-     * Best-effort DM to the requester when a request reaches a terminal state (COMPLETED/REJECTED).
+     * Decides a request, answers the admin and removes the buttons.
+     *
+     * @param logEvent click on the log message, through which that message is edited
+     * @param answerEvent click to answer; the same event, or the one of the confirmation
      */
-    private suspend fun notifyRequesterOfOutcome(requestId: Long, event: GuildSlashEvent) {
-        // Changed: loaded through the service; the direct query ran without a transaction and failed.
-        val request = service.getRequest(requestId, event.guild.idLong) ?: return
-        val status = DeletionStatus.values().firstOrNull { it.ordinal == request.deletionStatus } ?: return
-        if (status != DeletionStatus.COMPLETED && status != DeletionStatus.REJECTED) return
-
+    private suspend fun decideByButton(
+        logEvent: ButtonEvent,
+        answerEvent: ButtonEvent,
+        requestId: Long,
+        approved: Boolean,
+        ctx: AppLocalizationContext
+    ) {
+        val guild = logEvent.guild ?: return
+        val result = service.processRequest(requestId, guild.idLong, approved, answerEvent.user.idLong)
+        val text = ctx.localizeUser(outcomeKey(result, if (approved) "gdpr.approved" else "gdpr.rejected"))
         try {
-            // Changed: retrieved instead of read from cache, the requester may have left the server.
-            val user = event.jda.retrieveUserById(request.userId).await()
-            val channel = user.openPrivateChannel().await()
-            channel.sendMessage(buildDmText(status, request)).queue()
+            if (answerEvent === logEvent) {
+                answerEvent.hook.sendMessage(text).setEphemeral(true).await()
+            } else {
+                // Replaces the question together with its button.
+                answerEvent.hook.editOriginal(text).setComponents(emptyList<MessageTopLevelComponent>()).await()
+            }
         } catch (e: Exception) {
-            logger.warn { "Failed to send GDPR outcome DM to user ${request.userId} for request $requestId: $e" }
+            if (e is CancellationException) throw e
+            logger.warn { "Failed to answer the decision of GDPR request $requestId: $e" }
+        }
+
+        val request = service.getRequest(requestId, guild.idLong) ?: return
+        try {
+            // Also if the request was closed before, its message still had buttons in that case.
+            // Works for messages of a deleted webhook too, unlike editing by the stored id.
+            logEvent.hook.editOriginal(MessageEditData.fromCreateData(notifier.closedMessage(request)))
+                .setAllowedMentions(emptyList<Message.MentionType>())
+                .await()
+            // The buttons are gone, so their data is not needed anymore.
+            buttons.deleteRows(logEvent.message.components)
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            logger.warn { "Failed to remove the buttons of GDPR request $requestId: $e" }
+        }
+
+        if (result == GdprService.ProcessResult.SUCCESS) {
+            notifier.announceOutcome(guild, request, answerEvent.user.idLong)
+            notifier.notifyRequester(logEvent.jda, guild, request)
         }
     }
 
-    private fun buildDmText(status: DeletionStatus, request: DataDeletionRequestEntity): String {
-        val statusText = when (status) {
-            DeletionStatus.COMPLETED -> "abgeschlossen"
-            DeletionStatus.REJECTED -> "abgelehnt"
-            else -> return ""
-        }
-        val requested = Instant.ofEpochMilli(request.requestedAt).toString()
-        return """
-            **DSGVO / GDPR Löschanfrage - Update**
-            Anfrage-ID: #${request.id.value}
-            Status: $statusText
-            Erstellt: $requested
-
-            Ihre personenbezogenen Daten wurden ${if (status == DeletionStatus.COMPLETED) "gelöscht/anonymisiert" else "nicht gelöscht"}.
-        """.trimIndent()
+    private companion object {
+        const val APPROVE_BUTTON = "Gdpr: approve"
+        const val REJECT_BUTTON = "Gdpr: reject"
+        val CONFIRM_TIMEOUT = 5.minutes
     }
 }

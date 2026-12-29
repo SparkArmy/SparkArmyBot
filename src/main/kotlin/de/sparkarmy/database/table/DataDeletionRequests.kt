@@ -23,4 +23,7 @@ object DataDeletionRequests : IdTable<Long>("table_data_deletion_request") {
     val processedAt   = long("ddr_processed_at").nullable()
     val processedBy   = long("ddr_processed_by").nullable()
     val reason        = varchar("ddr_reason", 512).nullable()
+    // Added: log message with the buttons, see V0.3.5.0.
+    val logChannelId  = long("ddr_log_channel_id").nullable()
+    val logMessageId  = long("ddr_log_message_id").nullable()
 }

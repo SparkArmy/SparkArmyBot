@@ -78,7 +78,8 @@ class GdprServiceTest {
     }
 
     @Test
-    fun `processRequest updates status and anonymizes moderation logs when approved`() = runBlockingTest {
+    // Changed: approval completes the request, there is no separate step anymore.
+    fun `processRequest completes the request and anonymizes moderation logs when approved`() = runBlockingTest {
         val db = testDb()
         db.createTestSchema()
         val service = GdprService(db)
@@ -99,7 +100,7 @@ class GdprServiceTest {
         service.processRequest(requestId, 5L, approved = true, processedBy = 1L)
 
         val request = db.doTransaction { DataDeletionRequestEntity.findById(requestId)!! }
-        assertEquals(DeletionStatus.APPROVED.ordinal, request.deletionStatus)
+        assertEquals(DeletionStatus.COMPLETED.ordinal, request.deletionStatus)
         assertEquals(1L, request.processedBy)
         assertNotNull(request.processedAt)
 
@@ -134,46 +135,6 @@ class GdprServiceTest {
             GdprService.ProcessResult.NOT_FOUND,
             service.processRequest(999999L, 5L, approved = true, processedBy = 1L)
         )
-    }
-
-    @Test
-    fun `completeRequest sets COMPLETED and anonymizes logs`() = runBlockingTest {
-        val db = testDb()
-        db.createTestSchema()
-        val service = GdprService(db)
-
-        val requestId = service.createRequest(42L, 5L, "reason")
-        db.doTransaction {
-            ModerationLogEntity.new {
-                this.guildId = 5L
-                this.targetUserId = 42L
-                this.logSource = 0
-                this.logActionType = 1
-                this.reason = "some reason"
-                this.executedAt = Instant.now().toEpochMilli()
-            }
-        }
-
-        // Changed: decisions are scoped to the request's guild and report their outcome.
-        service.completeRequest(requestId, 5L, processedBy = 1L)
-
-        val request = db.doTransaction { DataDeletionRequestEntity.findById(requestId)!! }
-        assertEquals(DeletionStatus.COMPLETED.ordinal, request.deletionStatus)
-        assertEquals(1L, request.processedBy)
-
-        val logs = db.doTransaction { ModerationLogEntity.find { ModerationLogs.targetUserId eq 42L }.toList() }
-        assertEquals(1, logs.size)
-        assertEquals("[GELÖSCHT DSGVO]", logs.first().reason)
-    }
-
-    @Test
-    fun `completeRequest missing request is a no-op`() = runBlockingTest {
-        val db = testDb()
-        db.createTestSchema()
-        val service = GdprService(db)
-
-        // Changed: a missing request is reported instead of silently ignored.
-        assertEquals(GdprService.ProcessResult.NOT_FOUND, service.completeRequest(999999L, 5L, processedBy = 1L))
     }
 
     @Test
@@ -330,7 +291,6 @@ class GdprServiceTest {
 
         assertNull(service.getRequest(requestId, 6L))
         assertEquals(GdprService.ProcessResult.NOT_FOUND, service.processRequest(requestId, 6L, true, 1L))
-        assertEquals(GdprService.ProcessResult.NOT_FOUND, service.completeRequest(requestId, 6L, 1L))
 
         assertEquals(DeletionStatus.PENDING.ordinal, service.getRequest(requestId, 5L)!!.deletionStatus)
         assertEquals("testuser", db.doTransaction { User.findById(42L)!!.username })
@@ -344,13 +304,13 @@ class GdprServiceTest {
         val rejected = service.createRequest(42L, 5L, "reason")
         service.processRequest(rejected, 5L, approved = false, processedBy = 1L)
         assertEquals(GdprService.ProcessResult.INVALID_STATE, service.processRequest(rejected, 5L, true, 1L))
-        assertEquals(GdprService.ProcessResult.INVALID_STATE, service.completeRequest(rejected, 5L, 1L))
 
         val approved = service.createRequest(43L, 5L, "reason")
         service.processRequest(approved, 5L, approved = true, processedBy = 1L)
         assertEquals(GdprService.ProcessResult.INVALID_STATE, service.processRequest(approved, 5L, false, 1L))
-        assertEquals(GdprService.ProcessResult.SUCCESS, service.completeRequest(approved, 5L, 1L))
-        assertEquals(GdprService.ProcessResult.INVALID_STATE, service.completeRequest(approved, 5L, 1L))
+        assertEquals(GdprService.ProcessResult.INVALID_STATE, service.processRequest(approved, 5L, true, 1L))
+        // Changed: finished requests also leave the admins' queue.
+        assertTrue(service.listPending(5L).isEmpty())
     }
 
     @Test

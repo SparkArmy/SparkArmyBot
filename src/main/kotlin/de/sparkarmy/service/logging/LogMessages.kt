@@ -2,6 +2,7 @@ package de.sparkarmy.service.logging
 
 import de.sparkarmy.model.honeypot.ModerationAction
 import dev.freya02.botcommands.jda.ktx.messages.MessageCreate
+import net.dv8tion.jda.api.components.actionrow.ActionRowChildComponent
 import net.dv8tion.jda.api.utils.TimeFormat
 import net.dv8tion.jda.api.utils.messages.MessageCreateData
 import java.awt.Color
@@ -17,6 +18,7 @@ object LogMessages {
     private val RED = Color(0xE7, 0x4C, 0x3C)
     private val ORANGE = Color(0xE6, 0x7E, 0x22)
     private val BLUE = Color(0x34, 0x98, 0xDB)
+    private val GREEN = Color(0x2E, 0xCC, 0x71)
     private val GREY = Color(0x95, 0xA5, 0xA6)
 
     // Discord allows 4000 characters per message, these limits keep every message well below.
@@ -64,19 +66,49 @@ object LogMessages {
         "Zeit" to time(executedAt)
     )
 
-    /** A user asked for the deletion of their data. */
-    fun gdprRequest(userId: Long, requestId: Long): MessageCreateData = message(
+    /**
+     * A user asked for the deletion of their data. Changed: both decisions finish the request.
+     * Changed: decided with [buttons], the commands are only mentioned as an alternative.
+     */
+    fun gdprRequest(
+        userId: Long,
+        requestId: Long,
+        requestedAt: Instant,
+        buttons: List<ActionRowChildComponent> = emptyList()
+    ): MessageCreateData = message(
         "Neue DSGVO / GDPR Löschanfrage", BLUE,
         "Benutzer" to user(userId),
         "Anfrage-ID" to "#$requestId",
-        "Zeit" to time(Instant.now()),
-        footer = """
-            **Admin-Aktionen**
-            - `/gdpr list` — Übersicht ausstehender Anfragen
-            - `/gdpr approve $requestId` — annehmen
-            - `/gdpr reject $requestId` — ablehnen
-            - `/gdpr complete $requestId` — abgeschlossen
-        """.trimIndent()
+        "Zeit" to time(requestedAt),
+        footer = "Annehmen löscht die Daten endgültig.\n" +
+            "-# Alternativ: `/gdpr approve $requestId` oder `/gdpr reject $requestId`",
+        buttons = buttons
+    )
+
+    /** Added: replaces [gdprRequest] once the request is closed. */
+    fun gdprRequestClosed(
+        userId: Long,
+        requestId: Long,
+        requestedAt: Instant,
+        approved: Boolean
+    ): MessageCreateData = message(
+        "DSGVO / GDPR Löschanfrage", if (approved) GREEN else GREY,
+        "Benutzer" to user(userId),
+        "Anfrage-ID" to "#$requestId",
+        "Zeit" to time(requestedAt),
+        "Status" to if (approved) "Angenommen und abgeschlossen" else "Abgelehnt und abgeschlossen"
+    )
+
+    /**
+     * Added: a deletion request was decided and is closed. Deliberately does not take the requester,
+     * who must not be named. [adminId] is null if the admin must not be named either.
+     */
+    fun gdprOutcome(requestId: Long, approved: Boolean, adminId: Long?): MessageCreateData = message(
+        "DSGVO / GDPR Löschanfrage abgeschlossen", if (approved) GREEN else GREY,
+        "Anfrage-ID" to "#$requestId",
+        "Ergebnis" to if (approved) "Angenommen, die Daten wurden gelöscht/anonymisiert" else "Abgelehnt, es wurden keine Daten gelöscht",
+        "Bearbeitet von" to adminId?.let(::user),
+        "Zeit" to time(Instant.now())
     )
 
     /** [count] messages were not posted because too many arrived at once. */
@@ -91,7 +123,8 @@ object LogMessages {
         title: String,
         color: Color,
         vararg fields: Pair<String, String?>,
-        footer: String? = null
+        footer: String? = null,
+        buttons: List<ActionRowChildComponent> = emptyList()
     ): MessageCreateData = MessageCreate(useComponentsV2 = true) {
         container {
             accentColor = color
@@ -102,6 +135,7 @@ object LogMessages {
                 separator()
                 text(footer)
             }
+            if (buttons.isNotEmpty()) actionRow(buttons)
         }
     }
 

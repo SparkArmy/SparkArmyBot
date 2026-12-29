@@ -31,7 +31,10 @@ fun testDb(): DBContext {
                     ddr_requested_at BIGINT NOT NULL,
                     ddr_processed_at BIGINT,
                     ddr_processed_by BIGINT,
-                    ddr_reason VARCHAR(512)
+                    ddr_reason VARCHAR(512),
+                    -- Added: log message with the buttons as in V0.3.5.0.
+                    ddr_log_channel_id BIGINT,
+                    ddr_log_message_id BIGINT
                 )
             """.trimIndent())
             stmt.execute("""

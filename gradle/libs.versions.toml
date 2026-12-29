@@ -15,6 +15,8 @@ junit = "5.10.2"
 junit-platform = "1.10.2"
 mockk = "1.13.12"
 h2 = "2.2.224"
+# Added: Twitch notifications
+twitch4j = "1.27.0"
 
 
 [libraries]
@@ -41,6 +43,7 @@ data-exposed-kotlin-datetime = { module = "org.jetbrains.exposed:exposed-kotlin-
 logging-logback-classic = { module = "ch.qos.logback:logback-classic", version.ref = "logback-classic" }
 logging-slf4j-api = { module = "org.slf4j:slf4j-api", version.ref = "slf4j-api" }
 logging-kotlin-logging-jvm = { module = "io.github.oshai:kotlin-logging-jvm", version.ref = "kotlin-logging-jvm" }
+twitch4j-helix = { module = "com.github.twitch4j:twitch4j-helix", version.ref = "twitch4j" }
 test-junit-jupiter = { module = "org.junit.jupiter:junit-jupiter", version.ref = "junit" }
 test-junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher", version.ref = "junit-platform" }
 test-mockk = { module = "io.mockk:mockk", version.ref = "mockk" }

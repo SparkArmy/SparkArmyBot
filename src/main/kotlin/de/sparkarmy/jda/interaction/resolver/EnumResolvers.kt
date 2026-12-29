@@ -3,6 +3,7 @@ package de.sparkarmy.jda.interaction.resolver
 import de.sparkarmy.model.LogChannelType
 import de.sparkarmy.model.honeypot.HoneypotAction
 import de.sparkarmy.model.honeypot.ModerationAction
+import de.sparkarmy.model.notification.NotificationPlatform
 import de.sparkarmy.model.ticket.TicketMode
 import io.github.freya022.botcommands.api.core.service.annotations.BService
 import io.github.freya022.botcommands.api.core.service.annotations.Resolver
@@ -29,6 +30,12 @@ object EnumResolvers {
     /** Added: private thread or own channel for `/ticket-panel`. */
     @Resolver
     fun ticketModeResolver() = enumResolver<TicketMode>()
+
+    /** Added: YouTube or Twitch for `/notification`. */
+    @Resolver
+    fun notificationPlatformResolver() = enumResolver<NotificationPlatform>(*NotificationPlatform.entries.toTypedArray()) {
+        nameFunction { it.displayName }
+    }
 
     /** Log channel types for `/logging`. */
     @Resolver

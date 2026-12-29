@@ -23,5 +23,8 @@ class ConfigTest {
         assertEquals("id", config.discord.clientId)
         // Added: existing files do not ask for the privileged intent.
         assertEquals(false, config.discord.messageContent)
+        // Added: YouTube and Twitch are optional.
+        assertEquals(null, config.youtube)
+        assertEquals(null, config.twitch)
     }
 }

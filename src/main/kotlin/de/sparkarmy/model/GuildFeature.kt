@@ -13,4 +13,6 @@ enum class GuildFeature(override val offset: Int, val identifier: String) : BitF
     HONEYPOT(6, "Honeypot"),
     LOGGING(7, "Logging-Feature"),
     MODERATION_LOG(8, "Moderation-Log"),
+    // Added: YouTube and Twitch
+    NOTIFICATIONS(9, "Notifications"),
 }

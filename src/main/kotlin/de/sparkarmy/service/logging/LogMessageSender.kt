@@ -27,16 +27,21 @@ private val logger = KotlinLogging.logger {}
 
 /**
  * The only way to write into log channels.
+ * Changed: also posts the notifications about videos and streams, see [Appearance].
  *
  * Posts through a webhook owned by the bot, which is looked up or created on first use and then
  * kept in memory; its token is a secret and therefore not stored in the database. If no webhook
- * can be used, the bot posts the same message itself. Never pings anyone.
+ * can be used, the bot posts the same message itself. Never pings anyone, except for
+ * [Appearance.pingRoleId].
  */
 @BService
 class LogMessageSender {
 
     /** A posted [message] and the [channel] it was posted to. */
     class Sent(val channel: GuildMessageChannel, val message: Message)
+
+    /** Added: [username] is shown instead of the name of the webhook, [pingRoleId] is the only role pinged. */
+    class Appearance(val username: String, val pingRoleId: Long?)
 
     private class Job(val channels: List<GuildMessageChannel>, val message: MessageCreateData)
 
@@ -109,12 +114,20 @@ class LogMessageSender {
      * Sends [message] to the first of [channels] which accepts it and returns where it was
      * posted, or null if none did. Failures are logged, not thrown.
      */
-    suspend fun send(channels: List<GuildMessageChannel>, message: MessageCreateData): Sent? {
+    suspend fun send(
+        channels: List<GuildMessageChannel>,
+        message: MessageCreateData,
+        // Added: only for messages which are no log messages.
+        appearance: Appearance? = null
+    ): Sent? {
         for (channel in channels) {
             try {
                 // Changed: the message is returned as well, its id is needed to edit it later.
-                val sent = sendByWebhook(channel, message)
-                    ?: channel.sendMessage(message).setAllowedMentions(emptyList<Message.MentionType>()).await()
+                val sent = sendByWebhook(channel, message, appearance) ?: run {
+                    val action = channel.sendMessage(message).setAllowedMentions(emptyList<Message.MentionType>())
+                    appearance?.pingRoleId?.let { action.mentionRoles(it) }
+                    action.await()
+                }
                 return Sent(channel, sent)
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
@@ -155,7 +168,9 @@ class LogMessageSender {
     }
 
     /** Returns null if the message was not sent and the bot has to send it itself. */
-    private suspend fun sendByWebhook(channel: GuildMessageChannel, message: MessageCreateData): Message? {
+    private suspend fun sendByWebhook(
+        channel: GuildMessageChannel, message: MessageCreateData, appearance: Appearance?
+    ): Message? {
         val container = webhookContainer(channel) ?: return null
 
         // A webhook deleted in Discord is only noticed when sending, so replace it once.
@@ -166,6 +181,10 @@ class LogMessageSender {
                     .setAllowedMentions(emptyList<Message.MentionType>())
                     // Set per message, so a new avatar of the bot is picked up.
                     .setAvatarUrl(container.jda.selfUser.effectiveAvatarUrl)
+                if (appearance != null) {
+                    action.setUsername(appearance.username)
+                    appearance.pingRoleId?.let { action.mentionRoles(it) }
+                }
                 // The webhook belongs to the parent channel, the thread is only its target.
                 if (channel is ThreadChannel) action.setThreadId(channel.idLong)
                 return action.await()

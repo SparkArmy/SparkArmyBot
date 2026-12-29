@@ -232,6 +232,18 @@ class LogMessageSenderTest {
         assertEquals(true, sent.last().components.toString() != message.components.toString())
     }
 
+    @Test
+    fun `notifications have their own name and ping only their role`() = runBlocking<Unit> {
+        val webhook = webhook()
+        val action = webhook.sendMessage(message)
+        every { action.setUsername(any()) } returns action
+        every { action.mentionRoles(*anyLongVararg()) } returns action
+        sender.send(listOf(channel(existing = listOf(webhook))), message, LogMessageSender.Appearance("Twitch", 5L))
+        verify { action.setUsername("Twitch") }
+        verify { action.setAllowedMentions(emptyList()) }
+        verify { action.mentionRoles(5L) }
+    }
+
     private companion object {
         const val SELF = 5L
     }

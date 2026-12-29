@@ -21,6 +21,8 @@ dependencies {
 
     implementation(platform(libs.data.exposed.bom))
     implementation(libs.bundles.data.exposed)
+    // Added: only the module for the Twitch API, not the whole library
+    implementation(libs.twitch4j.helix)
 
     testImplementation(libs.test.junit.jupiter)
     testImplementation(libs.test.mockk)
@@ -30,6 +32,9 @@ dependencies {
 
 tasks.withType<org.gradle.api.tasks.testing.Test> {
     useJUnitPlatform()
+    // Added: the Byte Buddy version of MockK does not officially know Java 25; without this, final
+    // classes of the bot cannot be mocked and their real code runs instead.
+    systemProperty("net.bytebuddy.experimental", "true")
 }
 
 

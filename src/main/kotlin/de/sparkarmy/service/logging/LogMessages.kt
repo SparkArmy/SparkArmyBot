@@ -342,6 +342,25 @@ object LogMessages {
         "Zeit" to time(Instant.now())
     )
 
+    /** Added: an admin created, changed or deleted a notification. */
+    fun notification(
+        title: String,
+        id: Long,
+        platform: String,
+        sourceName: String,
+        channelId: Long,
+        roleId: Long?,
+        userId: Long
+    ): MessageCreateData = message(
+        title, BLUE,
+        "ID" to "#$id",
+        "Quelle" to "$platform: ${userText(sourceName)}",
+        "Kanal" to "<#$channelId>",
+        "Rolle" to roleId?.let { "<@&$it>" },
+        "Ausgeführt von" to user(userId),
+        "Zeit" to time(Instant.now())
+    )
+
     /** [count] messages were not posted because too many arrived at once. */
     fun dropped(count: Int): MessageCreateData = message(
         "Log-Meldungen ausgelassen", GREY,

@@ -31,6 +31,28 @@ data class Database(
     val password: String,
 )
 
+/** Added: for notifications about new videos. YouTube is off without this block. */
+data class YouTube(
+    /** Public HTTPS address which is forwarded to [port], e.g. `https://example.org/youtube`. */
+    val publicUrl: String,
+    val port: Int,
+    /** Only reachable from the same machine by default; `0.0.0.0` if the reverse proxy runs elsewhere. */
+    val bindAddress: String = "127.0.0.1",
+    /** Optional, for finding channels by @name and checking that they exist. */
+    val apiKey: String? = null,
+) {
+    // The generated one would show the key.
+    override fun toString() = "YouTube(publicUrl=$publicUrl, port=$port, bindAddress=$bindAddress)"
+}
+
+/** Added: for notifications about streams, from https://dev.twitch.tv/console. Off without this block. */
+data class Twitch(
+    val clientId: String,
+    val clientSecret: String,
+) {
+    override fun toString() = "Twitch(clientId=$clientId)"
+}
+
 /**
  * Root of config.json.
  *
@@ -43,6 +65,9 @@ data class Config(
     val discord: Discord,
     @get:BService
     val database: Database,
+    // Added: both optional
+    val youtube: YouTube? = null,
+    val twitch: Twitch? = null,
 ) {
     companion object {
         private val logger = KotlinLogging.logger {}

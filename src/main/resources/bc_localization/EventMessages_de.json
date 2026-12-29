@@ -238,5 +238,23 @@
     "panel_gone": "Dieses Panel gibt es nicht mehr.",
     "panel_list_empty": "Es gibt noch keine Ticket-Panels.",
     "panel_list": "{list}"
+  },
+  "notification": {
+    "permission_denied": "Dafür brauchst du Administratorrechte.",
+    "not_configured": "Diese Plattform ist beim Bot nicht eingerichtet.",
+    "cannot_send": "In diesem Kanal kann ich keine Nachrichten senden.",
+    "role_everyone": "@everyone kann ich nicht anpingen. Wähle bitte eine andere Rolle.",
+    "source_not_found": "Diesen Kanal habe ich nicht gefunden. Prüfe bitte den Namen oder Link.",
+    "id_needed": "Bitte gib die Kanal-ID an, sie beginnt mit UC. Du findest sie auf der YouTube-Seite des Kanals unter „Mehr“ → „Kanal teilen“ → „Kanal-ID kopieren“.",
+    "lookup_failed": "Die Plattform antwortet gerade nicht richtig. Versuche es bitte später noch einmal.",
+    "exists": "Für diesen Kanal gibt es dort schon eine Benachrichtigung.",
+    "too_many": "Es sind höchstens 50 Benachrichtigungen pro Server möglich.",
+    "created": "Benachrichtigung #{id} für {name} erstellt.",
+    "created_no_ping": "Benachrichtigung #{id} für {name} erstellt. Damit der Ping sicher funktioniert, mach die Rolle erwähnbar.",
+    "updated": "Benachrichtigung geändert.",
+    "updated_no_ping": "Benachrichtigung geändert. Damit der Ping sicher funktioniert, mach die Rolle erwähnbar.",
+    "deleted": "Benachrichtigung gelöscht.",
+    "not_found": "Diese Benachrichtigung gibt es nicht. Die Nummern zeigt `/notification list`.",
+    "list_empty": "Es gibt noch keine Benachrichtigungen."
   }
 }

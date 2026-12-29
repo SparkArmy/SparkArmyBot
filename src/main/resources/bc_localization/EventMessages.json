@@ -213,5 +213,23 @@
     "panel_gone": "This panel does not exist anymore.",
     "panel_list_empty": "There are no ticket panels yet.",
     "panel_list": "{list}"
+  },
+  "notification": {
+    "permission_denied": "You need administrator permissions for that.",
+    "not_configured": "This platform is not set up for the bot.",
+    "cannot_send": "I cannot send messages in that channel.",
+    "role_everyone": "I cannot ping @everyone. Please choose another role.",
+    "source_not_found": "I could not find this channel. Please check the name or link.",
+    "id_needed": "Please enter the channel ID, it starts with UC. You find it on the YouTube page of the channel under \"more\" → \"Share channel\" → \"Copy channel ID\".",
+    "lookup_failed": "The platform is not answering properly at the moment. Please try again later.",
+    "exists": "There already is a notification for this channel there.",
+    "too_many": "At most 50 notifications per server are possible.",
+    "created": "Notification #{id} for {name} created.",
+    "created_no_ping": "Notification #{id} for {name} created. To be sure that the ping works, make the role mentionable.",
+    "updated": "Notification changed.",
+    "updated_no_ping": "Notification changed. To be sure that the ping works, make the role mentionable.",
+    "deleted": "Notification deleted.",
+    "not_found": "This notification does not exist. `/notification list` shows the numbers.",
+    "list_empty": "There are no notifications yet."
   }
 }

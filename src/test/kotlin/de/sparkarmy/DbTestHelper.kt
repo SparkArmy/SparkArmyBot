@@ -104,6 +104,45 @@ fun testDb(): DBContext {
                     rrc_description VARCHAR(1000)
                 )
             """.trimIndent())
+            // Added: notifications as in V0.6.0.0.
+            stmt.execute("""
+                CREATE TABLE IF NOT EXISTS table_notification (
+                    pk_ntf_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                    ntf_guild_id BIGINT NOT NULL,
+                    ntf_platform INTEGER NOT NULL,
+                    ntf_source_id VARCHAR(64) NOT NULL,
+                    ntf_source_name VARCHAR(100) NOT NULL,
+                    ntf_channel_id BIGINT NOT NULL,
+                    ntf_role_id BIGINT,
+                    ntf_text VARCHAR(1000),
+                    ntf_created_at BIGINT NOT NULL
+                )
+            """.trimIndent())
+            stmt.execute("""
+                CREATE TABLE IF NOT EXISTS table_notification_post (
+                    pk_ntp_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                    ntp_notification_id BIGINT NOT NULL REFERENCES table_notification (pk_ntf_id) ON DELETE CASCADE,
+                    ntp_content_id VARCHAR(64) NOT NULL,
+                    ntp_title VARCHAR(200) NOT NULL,
+                    ntp_url VARCHAR(200) NOT NULL,
+                    ntp_channel_id BIGINT NOT NULL,
+                    ntp_message_id BIGINT,
+                    ntp_started_at BIGINT NOT NULL,
+                    ntp_posted_at BIGINT NOT NULL,
+                    ntp_ended_at BIGINT,
+                    UNIQUE (ntp_notification_id, ntp_content_id)
+                )
+            """.trimIndent())
+            stmt.execute("""
+                CREATE TABLE IF NOT EXISTS table_youtube_subscription (
+                    pk_yts_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                    yts_channel_id VARCHAR(64) NOT NULL UNIQUE,
+                    yts_token VARCHAR(64) NOT NULL,
+                    yts_secret VARCHAR(64) NOT NULL,
+                    yts_requested_at BIGINT NOT NULL,
+                    yts_expires_at BIGINT
+                )
+            """.trimIndent())
             // Added: tickets as in V0.5.0.0.
             stmt.execute("""
                 CREATE TABLE IF NOT EXISTS table_ticket_panel (

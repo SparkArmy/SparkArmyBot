@@ -12,35 +12,39 @@ import kotlin.time.Duration.Companion.seconds
 
 private val logger = KotlinLogging.logger { }
 
-// Interfaced service used to retrieve an SQL Connection
 @BService(priority = 100)
-class DatabaseSource(config: Config) : HikariSourceSupplier {
-    val exposed : Database
+class DatabaseSource(config: Config, databaseOverride: Database? = null) : HikariSourceSupplier {
+    override val source: HikariDataSource = if (databaseOverride != null) {
+        HikariDataSource(HikariConfig().apply {
+            driverClassName = "org.h2.Driver"
+            jdbcUrl = "jdbc:h2:mem:test;DB_CLOSE_DELAY=-1"
+        })
+    } else {
+        HikariDataSource(HikariConfig().apply {
+            driverClassName = "org.postgresql.Driver"
+            val url = "jdbc:postgresql://${config.database.host}:${config.database.port}/${config.database.database}"
+            jdbcUrl = url
+            schema = config.database.schema
+            username = config.database.username
+            password = config.database.password
 
-    override val source = HikariDataSource(HikariConfig().apply {
-        driverClassName = "org.postgresql.Driver"
-        val url = "jdbc:postgresql://${config.database.host}:${config.database.port}/${config.database.database}"
-        jdbcUrl = url
-        schema = config.database.schema
-        username = config.database.username
-        password = config.database.password
+            maximumPoolSize = 2
+            leakDetectionThreshold = 10.seconds.inWholeMilliseconds
+        })
+    }
 
-        // At most 2 JDBC connections, the database will suspend/block if all connections are used
-        maximumPoolSize = 2
-        // Emits a warning and does a thread/coroutine dump after the duration
-        leakDetectionThreshold = 10.seconds.inWholeMilliseconds
-    })
+    val exposed: Database
 
     init {
-        //Migrate BC tables
-        createFlyway("bc", "bc_database_scripts").migrate()
-
-        //You can use the same function for your database, you have to change the schema and scripts location
-        createFlyway(config.database.schema, "db/migration").migrate()
-
-        exposed = Database.connect(source)
-
-        logger.info { "Created database source" }
+        if (databaseOverride != null) {
+            exposed = databaseOverride
+            logger.info { "Created overridden database source" }
+        } else {
+            createFlyway("bc", "bc_database_scripts").migrate()
+            createFlyway(config.database.schema, "db/migration").migrate()
+            exposed = Database.connect(source)
+            logger.info { "Created database source" }
+        }
     }
 
     private fun createFlyway(schema: String, scriptsLocation: String): Flyway = Flyway.configure()

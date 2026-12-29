@@ -1,0 +1,113 @@
+package de.sparkarmy
+
+import de.sparkarmy.data.DBContext
+import de.sparkarmy.data.DatabaseSource
+import de.sparkarmy.config.Config
+import de.sparkarmy.config.Discord
+import de.sparkarmy.config.Database as DbConfig
+import org.jetbrains.exposed.v1.jdbc.Database
+import java.sql.DriverManager
+
+fun testDb(): DBContext {
+    val url = "jdbc:h2:mem:test_${System.nanoTime()};DB_CLOSE_DELAY=-1"
+    DriverManager.getConnection(url).use { conn ->
+        conn.createStatement().use { stmt ->
+            stmt.execute("""
+                CREATE TABLE IF NOT EXISTS table_guild_log_channel (
+                    pk_glc_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                    glc_guild_id BIGINT NOT NULL,
+                    glc_channel_id BIGINT NOT NULL,
+                    glc_type INTEGER NOT NULL DEFAULT 0,
+                    -- Added: composite unique constraint as in V0.3.3.0.
+                    UNIQUE (glc_guild_id, glc_type)
+                )
+            """.trimIndent())
+            stmt.execute("""
+                CREATE TABLE IF NOT EXISTS table_data_deletion_request (
+                    pk_ddr_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                    ddr_user_id BIGINT NOT NULL,
+                    ddr_guild_id BIGINT,
+                    ddr_status INTEGER NOT NULL DEFAULT 0,
+                    ddr_requested_at BIGINT NOT NULL,
+                    ddr_processed_at BIGINT,
+                    ddr_processed_by BIGINT,
+                    ddr_reason VARCHAR(512)
+                )
+            """.trimIndent())
+            stmt.execute("""
+                CREATE TABLE IF NOT EXISTS table_moderation_log (
+                    pk_ml_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                    ml_guild_id BIGINT NOT NULL,
+                    ml_target_user_id BIGINT NOT NULL,
+                    ml_executor_user_id BIGINT,
+                    ml_source INTEGER NOT NULL DEFAULT 0,
+                    ml_action_type INTEGER NOT NULL,
+                    ml_role_id BIGINT,
+                    ml_reason VARCHAR(1024),
+                    ml_duration_minutes BIGINT,
+                    ml_executed_at BIGINT NOT NULL,
+                    ml_reverted_by BIGINT,
+                    ml_reverted_at BIGINT,
+                    ml_revert_reason VARCHAR(512)
+                )
+            """.trimIndent())
+            stmt.execute("""
+                CREATE TABLE IF NOT EXISTS table_user (
+                    pk_usr_id BIGINT PRIMARY KEY,
+                    usr_username VARCHAR(32) NOT NULL,
+                    usr_displayname VARCHAR(100),
+                    usr_avatar TEXT,
+                    usr_banner TEXT,
+                    usr_flags SMALLINT NOT NULL DEFAULT 0
+                )
+            """.trimIndent())
+            // Changed: column names follow the migrations (gld_*), they were gl_* before.
+            stmt.execute("""
+                CREATE TABLE IF NOT EXISTS table_guild (
+                    pk_gld_id BIGINT PRIMARY KEY,
+                    gld_name TEXT NOT NULL,
+                    gld_icon TEXT,
+                    gld_owner_id BIGINT NOT NULL,
+                    gld_flags SMALLINT NOT NULL DEFAULT 0,
+                    gld_features INTEGER
+                )
+            """.trimIndent())
+            // Added: honeypot table as in V0.3.0.0 and V0.3.2.0, with a boolean hpc_enabled.
+            stmt.execute("""
+                CREATE TABLE IF NOT EXISTS table_honeypot_config (
+                    pk_hpc_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                    hpc_guild_id BIGINT NOT NULL,
+                    hpc_channel_id BIGINT NOT NULL UNIQUE,
+                    hpc_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+                    hpc_content TEXT NOT NULL,
+                    hpc_image_url VARCHAR(2048),
+                    hpc_action_type INTEGER NOT NULL,
+                    hpc_role_id BIGINT,
+                    hpc_timeout_minutes BIGINT,
+                    hpc_reason VARCHAR(512),
+                    -- Added: exempt team roles as in V0.3.4.0.
+                    hpc_exempt_role_ids TEXT,
+                    hpc_created_at BIGINT NOT NULL,
+                    hpc_updated_at BIGINT NOT NULL
+                )
+            """.trimIndent())
+            stmt.execute("""
+                CREATE TABLE IF NOT EXISTS table_member (
+                    pk_fk_mbr_user_id BIGINT NOT NULL,
+                    pk_fk_mbr_guild_id BIGINT NOT NULL,
+                    mbr_flags BIGINT NOT NULL DEFAULT 0,
+                    PRIMARY KEY (pk_fk_mbr_user_id, pk_fk_mbr_guild_id)
+                )
+            """.trimIndent())
+        }
+    }
+    val database = Database.connect(url, driver = "org.h2.Driver")
+    val dummyConfig = Config(
+        discord = Discord("", "", "", ""),
+        // Changed: the unused Features block was removed from Config.
+        database = DbConfig("", "", "", 0, "", "")
+    )
+    return DBContext(DatabaseSource(dummyConfig, database))
+}
+
+suspend fun DBContext.createTestSchema() = Unit

@@ -11,6 +11,10 @@ exposed-bom = "1.6.1"
 logback-classic = "1.6.10"
 slf4j-api = "2.0.20"
 kotlin-logging-jvm = "8.0.7"
+junit = "5.10.2"
+junit-platform = "1.10.2"
+mockk = "1.13.12"
+h2 = "2.2.224"
 
 
 [libraries]
@@ -37,6 +41,10 @@ data-exposed-kotlin-datetime = { module = "org.jetbrains.exposed:exposed-kotlin-
 logging-logback-classic = { module = "ch.qos.logback:logback-classic", version.ref = "logback-classic" }
 logging-slf4j-api = { module = "org.slf4j:slf4j-api", version.ref = "slf4j-api" }
 logging-kotlin-logging-jvm = { module = "io.github.oshai:kotlin-logging-jvm", version.ref = "kotlin-logging-jvm" }
+test-junit-jupiter = { module = "org.junit.jupiter:junit-jupiter", version.ref = "junit" }
+test-junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher", version.ref = "junit-platform" }
+test-mockk = { module = "io.mockk:mockk", version.ref = "mockk" }
+test-h2 = { module = "com.h2database:h2", version.ref = "h2" }
 
 [bundles]
 jda = ["jda-core","jda-bc-ktx", "jda-bc-core","jda-bc-restart","jda-bc-typesafe-core"]

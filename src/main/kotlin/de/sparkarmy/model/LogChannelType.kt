@@ -1,0 +1,11 @@
+package de.sparkarmy.model
+
+/**
+ * Type of a guild log channel. Determines which kind of notifications are posted
+ * to the channel. Persisted as the ordinal value (smallint) in `glc_type`.
+ */
+enum class LogChannelType {
+    GENERAL,
+    MODERATION,
+    GDPR;
+}

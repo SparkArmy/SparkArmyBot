@@ -1,5 +1,6 @@
 package de.sparkarmy.config
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties
 import com.fasterxml.jackson.module.kotlin.readValue
 import io.github.freya022.botcommands.api.core.service.annotations.BService
 import io.github.freya022.botcommands.api.core.utils.DefaultObjectMapper
@@ -24,6 +25,13 @@ data class Database(
     val password: String,
 )
 
+/**
+ * Root of config.json.
+ *
+ * Unknown properties are ignored: the unused `features` block (encryptionSecret) was removed
+ * until something needs it, and existing config files which still contain it must keep loading.
+ */
+@JsonIgnoreProperties(ignoreUnknown = true)
 data class Config(
     @get:BService
     val discord: Discord,

@@ -20,6 +20,7 @@ import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.coroutineScope
 import net.dv8tion.jda.api.Permission
+import net.dv8tion.jda.api.entities.Guild
 import net.dv8tion.jda.api.entities.channel.middleman.GuildMessageChannel
 import net.dv8tion.jda.api.requests.RestAction
 import java.time.Instant
@@ -105,7 +106,7 @@ class GdprCommand(
 
         // Notification must never fail the request creation.
         try {
-            notifyGdprChannel(event, userId, requestId)
+            notifyGdprChannel(event.guild, userId, requestId)
         } catch (e: Exception) {
             logger.warn { "GDPR notification failed for request $requestId in guild $guildId: $e" }
         }
@@ -114,14 +115,17 @@ class GdprCommand(
     /**
      * Posts the GDPR deletion request into the guild's GDPR-typed log channel,
      * falling back to the system channel and then the first text channel the
-     * bot can send in. A usable fallback is persisted as the GDPR channel.
+     * bot can send in.
+     *
+     * Changed: the fallback is only persisted if no GDPR channel is configured. It used to replace
+     * a configured one, so a short permission problem redirected all later requests for good.
+     * Changed: takes the guild instead of the event and is internal, so it can be tested.
      */
-    private suspend fun notifyGdprChannel(
-        event: GuildSlashEvent,
+    internal suspend fun notifyGdprChannel(
+        guild: Guild,
         userId: Long,
         requestId: Long
     ) {
-        val guild = event.guild
         val guildId = guild.idLong
 
         // Changed: every channel type /logging accepts can be used, others than text channels
@@ -147,8 +151,13 @@ class GdprCommand(
             return
         }
 
-        // Persist the fallback channel as the GDPR-typed channel for future requests.
-        if (gdprChannelId != usedChannelId) {
+        // Changed: a configured channel is never replaced, only an admin may do that via /logging.
+        if (gdprChannelId != null) {
+            if (gdprChannelId != usedChannelId) {
+                logger.warn { "GDPR channel $gdprChannelId of guild $guildId is not usable, request $requestId was posted to $usedChannelId" }
+            }
+        } else {
+            // Persist the fallback channel as the GDPR-typed channel for future requests.
             try {
                 loggingService.setLogChannel(guildId, usedChannelId, LogChannelType.GDPR)
             } catch (e: Exception) {

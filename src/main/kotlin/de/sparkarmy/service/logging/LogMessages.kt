@@ -290,6 +290,58 @@ object LogMessages {
     private fun files(names: List<String>): String? =
         names.takeIf { it.isNotEmpty() }?.let { userText(it.joinToString(", "), MAX_REASON_LENGTH) }
 
+    /** Added: what happened to a ticket. */
+    enum class TicketEvent(internal val title: String, internal val color: Color) {
+        OPENED("Ticket geöffnet", GREEN),
+        CLAIMED("Ticket übernommen", BLUE),
+        ASSIGNED("Ticket zugewiesen", BLUE),
+        RELEASED("Ticket freigegeben", GREY),
+        MEMBER_ADDED("Person zum Ticket hinzugefügt", BLUE),
+        MEMBER_REMOVED("Person aus dem Ticket entfernt", GREY),
+        CLOSED("Ticket geschlossen", ORANGE),
+        REOPENED("Ticket wieder geöffnet", GREEN)
+    }
+
+    /** Added: [targetId] is whoever the ticket was assigned to, or who was added or removed. */
+    fun ticket(
+        event: TicketEvent,
+        ticketId: Long,
+        panelTitle: String,
+        channelId: Long?,
+        openerId: Long?,
+        userId: Long,
+        targetId: Long?,
+        reason: String?
+    ): MessageCreateData = message(
+        event.title, event.color,
+        "Ticket" to "#$ticketId",
+        "Panel" to userText(panelTitle),
+        "Kanal" to channelId?.let { "<#$it>" },
+        "Erstellt von" to openerId?.let(::user),
+        "Ausgeführt von" to user(userId),
+        "Betrifft" to targetId?.let(::user),
+        "Grund" to reason?.let { userText(it) },
+        "Zeit" to time(Instant.now()),
+        footer = "-# Wieder öffnen: `/ticket reopen` mit der Nummer $ticketId".takeIf { event == TicketEvent.CLOSED }
+    )
+
+    /** Added: an admin created, changed or deleted a ticket panel. [changes] are names of settings. */
+    fun ticketPanel(
+        title: String,
+        panelId: Long,
+        panelTitle: String,
+        userId: Long,
+        teamRoleIds: Set<Long>,
+        changes: List<String>
+    ): MessageCreateData = message(
+        title, BLUE,
+        "Panel" to "#$panelId ${userText(panelTitle).orEmpty()}",
+        "Ausgeführt von" to user(userId),
+        "Geändert" to changes.joinToString(", ").ifEmpty { null },
+        "Teamrollen" to roles(teamRoleIds.toList()),
+        "Zeit" to time(Instant.now())
+    )
+
     /** [count] messages were not posted because too many arrived at once. */
     fun dropped(count: Int): MessageCreateData = message(
         "Log-Meldungen ausgelassen", GREY,

@@ -1,0 +1,44 @@
+package de.sparkarmy.database.entity
+
+import de.sparkarmy.database.table.TicketPanels
+import de.sparkarmy.database.table.Tickets
+import org.jetbrains.exposed.v1.core.dao.id.EntityID
+import org.jetbrains.exposed.v1.dao.LongEntity
+import org.jetbrains.exposed.v1.dao.LongEntityClass
+
+/** Added: a message with a button which opens tickets. */
+class TicketPanelEntity(id: EntityID<Long>) : LongEntity(id) {
+    companion object : LongEntityClass<TicketPanelEntity>(TicketPanels)
+
+    var guildId by TicketPanels.guildId
+    var channelId by TicketPanels.channelId
+    var messageId by TicketPanels.messageId
+    var mode by TicketPanels.mode
+    var categoryId by TicketPanels.categoryId
+    var teamChannelId by TicketPanels.teamChannelId
+    var teamRoleIds by TicketPanels.teamRoleIds
+    var title by TicketPanels.title
+    var description by TicketPanels.description
+    var buttonLabel by TicketPanels.buttonLabel
+    var welcome by TicketPanels.welcome
+    var questions by TicketPanels.questions
+}
+
+/** Added: a ticket. */
+class TicketEntity(id: EntityID<Long>) : LongEntity(id) {
+    companion object : LongEntityClass<TicketEntity>(Tickets)
+
+    var guildId by Tickets.guildId
+    var panelId by Tickets.panelId
+    var panelTitle by Tickets.panelTitle
+    var teamRoleIds by Tickets.teamRoleIds
+    var mode by Tickets.mode
+    var parentId by Tickets.parentId
+    var channelId by Tickets.channelId
+    var openerId by Tickets.openerId
+    var handlerId by Tickets.handlerId
+    var openedAt by Tickets.openedAt
+    var closedAt by Tickets.closedAt
+    var closedBy by Tickets.closedBy
+    var closeReason by Tickets.closeReason
+}

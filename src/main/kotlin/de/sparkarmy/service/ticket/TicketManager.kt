@@ -1,0 +1,486 @@
+package de.sparkarmy.service.ticket
+
+import de.sparkarmy.model.LogChannelType
+import de.sparkarmy.model.ticket.TicketMode
+import de.sparkarmy.service.logging.LogMessageSender
+import de.sparkarmy.service.logging.LogMessages
+import de.sparkarmy.service.logging.LogMessages.TicketEvent
+import de.sparkarmy.service.logging.LoggingService
+import de.sparkarmy.service.persistence.PersistenceService
+import de.sparkarmy.service.ticket.TicketService.Panel
+import de.sparkarmy.service.ticket.TicketService.Ticket
+import dev.freya02.botcommands.jda.ktx.coroutines.await
+import io.github.freya022.botcommands.api.core.service.annotations.BService
+import io.github.oshai.kotlinlogging.KotlinLogging
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.future.asDeferred
+import net.dv8tion.jda.api.Permission
+import net.dv8tion.jda.api.components.actionrow.ActionRowChildComponent
+import net.dv8tion.jda.api.entities.Guild
+import net.dv8tion.jda.api.entities.Member
+import net.dv8tion.jda.api.entities.Message
+import net.dv8tion.jda.api.entities.Role
+import net.dv8tion.jda.api.entities.channel.concrete.TextChannel
+import net.dv8tion.jda.api.entities.channel.concrete.ThreadChannel
+import net.dv8tion.jda.api.entities.channel.middleman.GuildMessageChannel
+import net.dv8tion.jda.api.exceptions.ErrorResponseException
+import net.dv8tion.jda.api.requests.ErrorResponse
+import net.dv8tion.jda.api.utils.messages.MessageCreateData
+import net.dv8tion.jda.api.utils.messages.MessageEditData
+import java.util.concurrent.ConcurrentHashMap
+
+private val logger = KotlinLogging.logger {}
+
+/** Added: opens, changes and closes tickets in Discord, and posts to the TICKET log channel. */
+@BService
+class TicketManager(
+    private val service: TicketService,
+    private val persistenceService: PersistenceService,
+    private val loggingService: LoggingService,
+    private val logMessageSender: LogMessageSender
+) {
+
+    /** Why something was not possible, with its localization key. */
+    enum class Problem(val key: String) {
+        PANEL_CHANNEL_GONE("ticket.panel_channel_gone"),
+        BOT_PERMISSIONS("ticket.bot_permissions"),
+        TEAM_CANNOT_SEE("ticket.team_cannot_see"),
+        ROLES_NOT_MENTIONABLE("ticket.roles_not_mentionable"),
+        TEAM_CHANNEL("ticket.team_channel_unusable"),
+        OPENER_CANNOT_WRITE("ticket.opener_cannot_write"),
+        ALREADY_OPEN("ticket.already_open"),
+        NOT_TEAM("ticket.not_team"),
+        TARGET_NOT_TEAM("ticket.target_not_team"),
+        TARGET_CANNOT_SEE("ticket.target_cannot_see"),
+        OPENER_UNKNOWN("ticket.opener_unknown"),
+        CATEGORY_FULL("ticket.category_full"),
+        CLOSED("ticket.is_closed"),
+        NOT_CLOSED("ticket.is_not_closed"),
+        ALREADY_CLAIMED("ticket.already_claimed"),
+        NOT_CLAIMED("ticket.not_claimed"),
+        CANNOT_REMOVE("ticket.cannot_remove"),
+        CHANNEL_GONE("ticket.channel_gone"),
+        FAILED("ticket.failed")
+    }
+
+    /** [problem] is null if it worked. [channelId] is also set for [Problem.ALREADY_OPEN]. */
+    data class OpenResult(val problem: Problem?, val channelId: Long? = null)
+
+    /** Creates the buttons, which only work with the framework and therefore cannot be tested. */
+    interface Buttons {
+        suspend fun ticket(ticketId: Long): List<ActionRowChildComponent>
+        suspend fun join(ticketId: Long): ActionRowChildComponent
+    }
+
+    // Panel and user of tickets being opened, so clicking twice does not open two.
+    private val opening = ConcurrentHashMap.newKeySet<Pair<Long, Long>>()
+
+    /** Checks if tickets of [panel] can be opened, to tell admins before they save it. */
+    fun checkPanel(guild: Guild, panel: Panel): Problem? {
+        val channel = guild.getTextChannelById(panel.channelId) ?: return Problem.PANEL_CHANNEL_GONE
+        val self = guild.selfMember
+        if (!self.hasPermission(channel, Permission.VIEW_CHANNEL, Permission.MESSAGE_SEND)) return Problem.BOT_PERMISSIONS
+
+        if (panel.mode == TicketMode.CHANNEL) {
+            val category = panel.categoryId?.let { guild.getCategoryById(it) } ?: channel.parentCategory
+            // Discord wants them for the whole server: the new channel does not inherit from the category.
+            val allowed = self.hasPermission(*CHANNEL_PERMISSIONS) &&
+                (category == null || self.hasPermission(category, *CHANNEL_PERMISSIONS))
+            return if (allowed) null else Problem.BOT_PERMISSIONS
+        }
+
+        if (!self.hasPermission(channel, *THREAD_PERMISSIONS)) return Problem.BOT_PERMISSIONS
+        val roles = teamRoles(guild, panel.teamRoleIds)
+        // Discord only lets members into a thread who can see its channel.
+        if (roles.any { !it.hasPermission(channel, Permission.VIEW_CHANNEL) }) return Problem.TEAM_CANNOT_SEE
+        if (panel.teamChannelId != null) {
+            val teamChannel = guild.getChannelById(GuildMessageChannel::class.java, panel.teamChannelId)
+            return if (teamChannel?.canTalk() == true) null else Problem.TEAM_CHANNEL
+        }
+        // The ping is what adds the team to the thread.
+        val canPing = self.hasPermission(channel, Permission.MESSAGE_MENTION_EVERYONE) || roles.all { it.isMentionable }
+        return if (canPing) null else Problem.ROLES_NOT_MENTIONABLE
+    }
+
+    private fun teamRoles(guild: Guild, ids: Set<Long>): List<Role> = ids.mapNotNull { guild.getRoleById(it) }
+
+    /**
+     * Updates the message of [panel], or posts it if there is none (any more). Returns false if
+     * that failed.
+     */
+    suspend fun publishPanel(guild: Guild, panel: Panel, button: ActionRowChildComponent): Boolean {
+        val channel = guild.getTextChannelById(panel.channelId) ?: return false
+        val message = TicketMessages.panel(panel, button)
+        return try {
+            if (panel.messageId == null || !editMessage(channel, panel.messageId, message)) {
+                val sent = channel.sendMessage(message).setAllowedMentions(emptyList<Message.MentionType>()).await()
+                service.savePanel(panel.copy(messageId = sent.idLong))
+            }
+            true
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            logger.warn { "Failed to publish ticket panel ${panel.id} in guild ${guild.idLong}: $e" }
+            false
+        }
+    }
+
+    /** Returns false if the message was deleted. */
+    private suspend fun editMessage(channel: TextChannel, id: Long, message: MessageCreateData): Boolean = try {
+        channel.editMessageById(id, MessageEditData.fromCreateData(message))
+            .setAllowedMentions(emptyList<Message.MentionType>()).await()
+        true
+    } catch (e: ErrorResponseException) {
+        if (e.errorResponse != ErrorResponse.UNKNOWN_MESSAGE) throw e
+        false
+    }
+
+    suspend fun deletePanel(guild: Guild, panel: Panel) {
+        service.deletePanel(panel.id)
+        val messageId = panel.messageId ?: return
+        try {
+            guild.getTextChannelById(panel.channelId)?.deleteMessageById(messageId)?.await()
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            logger.info { "Message of deleted ticket panel ${panel.id} could not be deleted: $e" }
+        }
+    }
+
+    /** [answers] are pairs of question and answer. */
+    suspend fun open(
+        guild: Guild,
+        panel: Panel,
+        opener: Member,
+        answers: List<Pair<String, String>>,
+        buttons: Buttons
+    ): OpenResult {
+        val key = panel.id to opener.idLong
+        if (!opening.add(key)) return OpenResult(Problem.ALREADY_OPEN)
+        try {
+            // Tickets whose channel is gone or whose thread was archived for inactivity do not count.
+            service.findOpen(panel.id, opener.idLong).firstOrNull { cachedChannel(guild, it) != null }
+                ?.let { return OpenResult(Problem.ALREADY_OPEN, it.channelId) }
+
+            // The permissions may have changed since the panel was set up.
+            checkPanel(guild, panel)?.let { return OpenResult(it) }
+            val panelChannel = guild.getTextChannelById(panel.channelId) ?: return OpenResult(Problem.PANEL_CHANNEL_GONE)
+            if (panel.mode == TicketMode.THREAD &&
+                !opener.hasPermission(panelChannel, Permission.MESSAGE_SEND_IN_THREADS)
+            ) return OpenResult(Problem.OPENER_CANNOT_WRITE)
+
+            if (panel.mode == TicketMode.CHANNEL) {
+                val category = panel.categoryId?.let { guild.getCategoryById(it) } ?: panelChannel.parentCategory
+                if (category != null && category.channels.size >= MAX_CATEGORY_CHANNELS) return OpenResult(Problem.CATEGORY_FULL)
+            }
+
+            persistenceService.ensureUser(opener.idLong, opener.user.name)
+            // First, as its number is part of the name.
+            val created = service.createTicket(panel, opener.idLong)
+            var channel: GuildMessageChannel? = null
+            val ticket = try {
+                channel = createChannel(guild, panel, panelChannel, created, opener)
+                service.setChannel(created.id, channel.idLong)
+                created.copy(channelId = channel.idLong).also { greet(channel, panel, it, answers, buttons) }
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                logger.warn { "Failed to open a ticket of panel ${panel.id} in guild ${guild.idLong}: $e" }
+                service.deleteTicket(created.id)
+                discard(channel)
+                return OpenResult(Problem.FAILED)
+            }
+
+            if (ticket.mode == TicketMode.THREAD && panel.teamChannelId != null) notifyTeam(guild, panel.teamChannelId, ticket, buttons)
+            postLog(guild, ticket, TicketEvent.OPENED, opener.idLong)
+            return OpenResult(null, ticket.channelId)
+        } finally {
+            opening.remove(key)
+        }
+    }
+
+    // Named by number only, so user names do not stay in the channel list (GDPR).
+    private suspend fun createChannel(
+        guild: Guild, panel: Panel, panelChannel: TextChannel, ticket: Ticket, opener: Member
+    ): GuildMessageChannel {
+        val name = "ticket-${ticket.id}"
+        if (panel.mode == TicketMode.THREAD) {
+            val thread = panelChannel.createThreadChannel(name, true)
+                // Only the bot adds people, through /ticket add.
+                .setInvitable(false)
+                .setAutoArchiveDuration(ThreadChannel.AutoArchiveDuration.TIME_1_WEEK)
+                .await()
+            thread.addThreadMemberById(opener.idLong).await()
+            return thread
+        }
+
+        val category = panel.categoryId?.let { guild.getCategoryById(it) } ?: panelChannel.parentCategory
+        // Set explicitly instead of copying those of the category, which may let others in.
+        var action = guild.createTextChannel(name)
+            .addRolePermissionOverride(guild.idLong, emptyList(), listOf(Permission.VIEW_CHANNEL))
+            .addMemberPermissionOverride(guild.selfMember.idLong, MEMBER_ACCESS, emptyList())
+            .addMemberPermissionOverride(opener.idLong, MEMBER_ACCESS, emptyList())
+        if (category != null) action = action.setParent(category)
+        for (role in teamRoles(guild, panel.teamRoleIds)) {
+            action = action.addRolePermissionOverride(role.idLong, MEMBER_ACCESS, emptyList())
+        }
+        return action.await()
+    }
+
+    private suspend fun greet(
+        channel: GuildMessageChannel, panel: Panel, ticket: Ticket, answers: List<Pair<String, String>>, buttons: Buttons
+    ) {
+        val pingRoles = ticket.mode == TicketMode.CHANNEL || panel.teamChannelId == null
+        val message = TicketMessages.opened(ticket, panel.welcome, pingRoles, buttons.ticket(ticket.id))
+        channel.sendMessage(message)
+            .setAllowedMentions(emptyList<Message.MentionType>())
+            .mentionUsers(ticket.openerId!!)
+            .mentionRoles(*(if (pingRoles) ticket.teamRoleIds else emptySet()).toLongArray())
+            .await()
+        if (answers.isNotEmpty()) say(channel, TicketMessages.answers(answers))
+    }
+
+    private suspend fun discard(channel: GuildMessageChannel?) {
+        try {
+            channel?.delete()?.await()
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            logger.warn { "Failed to delete the unusable ticket channel ${channel?.idLong}: $e" }
+        }
+    }
+
+    private suspend fun notifyTeam(guild: Guild, teamChannelId: Long, ticket: Ticket, buttons: Buttons) {
+        try {
+            val channel = guild.getChannelById(GuildMessageChannel::class.java, teamChannelId) ?: return
+            say(channel, TicketMessages.teamNotice(ticket, buttons.join(ticket.id)))
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            logger.warn { "Failed to tell the team about ticket ${ticket.id} in guild ${guild.idLong}: $e" }
+        }
+    }
+
+    /** Adds a team member who clicked the button in the team channel. */
+    suspend fun join(guild: Guild, ticket: Ticket, member: Member): Problem? = teamAction(ticket, member) {
+        val thread = cachedChannel(guild, ticket) as? ThreadChannel ?: return Problem.CHANNEL_GONE
+        thread.addThreadMemberById(member.idLong).await()
+        null
+    }
+
+    suspend fun claim(guild: Guild, ticket: Ticket, member: Member): Problem? = teamAction(ticket, member) {
+        persistenceService.ensureUser(member.idLong, member.user.name)
+        if (!service.claim(ticket.id, member.idLong)) return Problem.ALREADY_CLAIMED
+        handlerChanged(guild, ticket, member, "<@${member.idLong}> hat das Ticket übernommen.")
+        postLog(guild, ticket, TicketEvent.CLAIMED, member.idLong)
+        null
+    }
+
+    /** Hands [ticket] over to [target], who has to be in the team as well. */
+    suspend fun assign(guild: Guild, ticket: Ticket, member: Member, target: Member): Problem? = teamAction(ticket, member) {
+        if (!isTeam(target, ticket)) return Problem.TARGET_NOT_TEAM
+        persistenceService.ensureUser(target.idLong, target.user.name)
+        service.setHandler(ticket.id, target.idLong)
+        handlerChanged(guild, ticket, target, "<@${member.idLong}> hat das Ticket <@${target.idLong}> zugewiesen.")
+        postLog(guild, ticket, TicketEvent.ASSIGNED, member.idLong, target.idLong)
+        null
+    }
+
+    suspend fun release(guild: Guild, ticket: Ticket, member: Member): Problem? = teamAction(ticket, member) {
+        if (ticket.handlerId == null) return Problem.NOT_CLAIMED
+        service.setHandler(ticket.id, null)
+        handlerChanged(guild, ticket, null, "<@${member.idLong}> hat das Ticket wieder freigegeben.")
+        postLog(guild, ticket, TicketEvent.RELEASED, member.idLong)
+        null
+    }
+
+    private suspend fun handlerChanged(guild: Guild, ticket: Ticket, handler: Member?, text: String) {
+        val channel = cachedChannel(guild, ticket) ?: return
+        when (channel) {
+            is ThreadChannel -> if (handler != null) channel.addThreadMemberById(handler.idLong).await()
+            is TextChannel -> {
+                // The former one is a normal team member again, unless it is their own ticket.
+                if (ticket.handlerId != null && ticket.handlerId != ticket.openerId && ticket.handlerId != handler?.idLong) {
+                    channel.memberPermissionOverrides.firstOrNull { it.idLong == ticket.handlerId }?.delete()?.await()
+                }
+                if (handler != null) channel.upsertPermissionOverride(handler).grant(MEMBER_ACCESS).await()
+                // Both were just changed, their cached permissions may be outdated.
+                setAccess(channel, ticket.copy(handlerId = handler?.idLong), writable = true, skip = setOf(ticket.handlerId, handler?.idLong))
+            }
+        }
+        say(channel, TicketMessages.notice(text))
+    }
+
+    /**
+     * Who may write in a ticket channel: nobody if it is not [writable]. Otherwise everybody added
+     * personally, and the team roles as long as nobody took over the ticket.
+     */
+    private suspend fun setAccess(channel: TextChannel, ticket: Ticket, writable: Boolean, skip: Set<Long?> = emptySet()) {
+        val selfId = channel.guild.selfMember.idLong
+        for (override in channel.permissionOverrides) {
+            if (override.idLong == selfId || override.idLong == channel.guild.idLong || override.idLong in skip) continue
+            val mayWrite = writable && (override.isMemberOverride || ticket.handlerId == null)
+            val manager = override.manager
+            (if (mayWrite) manager.grant(Permission.MESSAGE_SEND) else manager.deny(Permission.MESSAGE_SEND)).await()
+        }
+    }
+
+    suspend fun addMember(guild: Guild, ticket: Ticket, member: Member, target: Member): Problem? = teamAction(ticket, member) {
+        when (val channel = cachedChannel(guild, ticket) ?: return Problem.CHANNEL_GONE) {
+            is ThreadChannel -> {
+                val parent = guild.getTextChannelById(ticket.parentId)
+                if (parent == null || !target.hasPermission(parent, Permission.VIEW_CHANNEL)) return Problem.TARGET_CANNOT_SEE
+                channel.addThreadMemberById(target.idLong).await()
+            }
+            is TextChannel -> channel.upsertPermissionOverride(target).grant(MEMBER_ACCESS).await()
+        }
+        postLog(guild, ticket, TicketEvent.MEMBER_ADDED, member.idLong, target.idLong)
+        null
+    }
+
+    suspend fun removeMember(guild: Guild, ticket: Ticket, member: Member, targetId: Long): Problem? = teamAction(ticket, member) {
+        if (targetId == ticket.openerId || targetId == ticket.handlerId || targetId == guild.selfMember.idLong) {
+            return Problem.CANNOT_REMOVE
+        }
+        when (val channel = cachedChannel(guild, ticket) ?: return Problem.CHANNEL_GONE) {
+            is ThreadChannel -> channel.removeThreadMemberById(targetId).await()
+            is TextChannel -> channel.memberPermissionOverrides.firstOrNull { it.idLong == targetId }?.delete()?.await()
+        }
+        postLog(guild, ticket, TicketEvent.MEMBER_REMOVED, member.idLong, targetId)
+        null
+    }
+
+    /** Asks the opener if the ticket can be closed. */
+    suspend fun requestClose(guild: Guild, ticket: Ticket, member: Member, buttons: List<ActionRowChildComponent>): Problem? =
+        teamAction(ticket, member) {
+            val openerId = ticket.openerId ?: return Problem.OPENER_UNKNOWN
+            val channel = cachedChannel(guild, ticket) ?: return Problem.CHANNEL_GONE
+            channel.sendMessage(TicketMessages.closeRequest(ticket, buttons))
+                .setAllowedMentions(emptyList<Message.MentionType>())
+                .mentionUsers(openerId)
+                .await()
+            null
+        }
+
+    /**
+     * Closes [ticket]. Call [lock] afterwards: once the thread is archived, clicks in it cannot be
+     * answered any more.
+     *
+     * Changed: only the team can close tickets. The opener can only agree if the team asked for it
+     * with [requestClose], which is what [requested] stands for.
+     */
+    suspend fun close(guild: Guild, ticket: Ticket, member: Member, reason: String?, requested: Boolean = false): Problem? {
+        val agreed = requested && member.idLong == ticket.openerId
+        if (!agreed && !isTeam(member, ticket)) return Problem.NOT_TEAM
+        persistenceService.ensureUser(member.idLong, member.user.name)
+        if (!service.close(ticket.id, member.idLong, reason)) return Problem.CLOSED
+
+        postLog(guild, ticket, TicketEvent.CLOSED, member.idLong, reason = reason)
+        try {
+            val text = "<@${member.idLong}> hat das Ticket geschlossen." + reason?.let { "\n**Grund:** $it" }.orEmpty()
+            cachedChannel(guild, ticket)?.let { say(it, TicketMessages.notice(text)) }
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            logger.warn { "Failed to announce that ticket ${ticket.id} was closed: $e" }
+        }
+        return null
+    }
+
+    /** Locks a closed ticket, and archives it if it is a thread. Returns false if that failed. */
+    suspend fun lock(guild: Guild, ticket: Ticket): Boolean = try {
+        when (val channel = cachedChannel(guild, ticket)) {
+            is ThreadChannel -> channel.manager.setLocked(true).setArchived(true).await()
+            is TextChannel -> setAccess(channel, ticket, writable = false)
+        }
+        true
+    } catch (e: Exception) {
+        if (e is CancellationException) throw e
+        logger.warn { "Failed to lock ticket ${ticket.id} in guild ${guild.idLong}: $e" }
+        false
+    }
+
+    suspend fun reopen(guild: Guild, ticket: Ticket, member: Member): Problem? {
+        if (!isTeam(member, ticket)) return Problem.NOT_TEAM
+        if (!ticket.closed) return Problem.NOT_CLOSED
+        return attempt(ticket) {
+            val channel = cachedChannel(guild, ticket) ?: archivedThread(guild, ticket) ?: return Problem.CHANNEL_GONE
+            when (channel) {
+                // One after the other: an archived thread accepts no other changes.
+                is ThreadChannel -> {
+                    channel.manager.setArchived(false).await()
+                    channel.manager.setLocked(false).await()
+                }
+                is TextChannel -> setAccess(channel, ticket, writable = true)
+            }
+            service.reopen(ticket.id)
+            say(channel, TicketMessages.notice("<@${member.idLong}> hat das Ticket wieder geöffnet."))
+            postLog(guild, ticket, TicketEvent.REOPENED, member.idLong)
+            null
+        }
+    }
+
+    private fun cachedChannel(guild: Guild, ticket: Ticket): GuildMessageChannel? =
+        ticket.channelId?.let { guild.getChannelById(GuildMessageChannel::class.java, it) }
+
+    /** Archived threads are not cached, and can only be looked up through their channel. */
+    private suspend fun archivedThread(guild: Guild, ticket: Ticket): ThreadChannel? {
+        if (ticket.mode != TicketMode.THREAD) return null
+        val parent = guild.getTextChannelById(ticket.parentId) ?: return null
+        return parent.retrieveArchivedPrivateThreadChannels().takeAsync(MAX_ARCHIVED_THREADS).asDeferred().await()
+            .firstOrNull { it.idLong == ticket.channelId }
+    }
+
+    /** For actions on open tickets reserved for the team. */
+    private inline fun teamAction(ticket: Ticket, member: Member, block: () -> Problem?): Problem? {
+        if (!isTeam(member, ticket)) return Problem.NOT_TEAM
+        if (ticket.closed) return Problem.CLOSED
+        return attempt(ticket, block)
+    }
+
+    private inline fun attempt(ticket: Ticket, block: () -> Problem?): Problem? = try {
+        block()
+    } catch (e: Exception) {
+        if (e is CancellationException) throw e
+        logger.warn { "Action on ticket ${ticket.id} in guild ${ticket.guildId} failed: $e" }
+        Problem.FAILED
+    }
+
+    private suspend fun say(channel: GuildMessageChannel, message: MessageCreateData) {
+        channel.sendMessage(message).setAllowedMentions(emptyList<Message.MentionType>()).await()
+    }
+
+    private suspend fun postLog(
+        guild: Guild, ticket: Ticket, event: TicketEvent, userId: Long, targetId: Long? = null, reason: String? = null
+    ) = postLog(guild, LogMessages.ticket(event, ticket.id, ticket.panelTitle, ticket.channelId, ticket.openerId, userId, targetId, reason))
+
+    /** There is no fallback channel, tickets must not show up in public. */
+    suspend fun postLog(guild: Guild, message: MessageCreateData) {
+        try {
+            val channel = loggingService.getLogChannel(guild.idLong, LogChannelType.TICKET)
+                ?.let { guild.getChannelById(GuildMessageChannel::class.java, it) }
+                ?.takeIf { it.canTalk() }
+                ?: return
+            logMessageSender.enqueue(listOf(channel), message)
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            logger.warn { "Failed to post to the ticket log of guild ${guild.idLong}: $e" }
+        }
+    }
+
+    companion object {
+        /** Discord returns 100 per request, newest first. */
+        private const val MAX_ARCHIVED_THREADS = 1000
+
+        /** Limit of Discord. */
+        private const val MAX_CATEGORY_CHANNELS = 50
+
+        private val MEMBER_ACCESS = listOf(
+            Permission.VIEW_CHANNEL, Permission.MESSAGE_SEND, Permission.MESSAGE_HISTORY, Permission.MESSAGE_ATTACH_FILES
+        )
+        // The bot can only grant permissions it has itself.
+        private val CHANNEL_PERMISSIONS =
+            (MEMBER_ACCESS + Permission.MANAGE_CHANNEL + Permission.MANAGE_PERMISSIONS).toTypedArray()
+        private val THREAD_PERMISSIONS = arrayOf(
+            Permission.CREATE_PRIVATE_THREADS, Permission.MESSAGE_SEND_IN_THREADS, Permission.MANAGE_THREADS,
+            Permission.MESSAGE_HISTORY
+        )
+
+        fun isTeam(member: Member, ticket: Ticket): Boolean =
+            member.hasPermission(Permission.ADMINISTRATOR) || member.roles.any { it.idLong in ticket.teamRoleIds }
+    }
+}

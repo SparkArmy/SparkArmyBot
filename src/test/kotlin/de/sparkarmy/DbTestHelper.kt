@@ -59,6 +59,42 @@ fun testDb(): DBContext {
                     ml_appealed_at BIGINT
                 )
             """.trimIndent())
+            // Added: tickets as in V0.5.0.0.
+            stmt.execute("""
+                CREATE TABLE IF NOT EXISTS table_ticket_panel (
+                    pk_tkp_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                    tkp_guild_id BIGINT NOT NULL,
+                    tkp_channel_id BIGINT NOT NULL,
+                    tkp_message_id BIGINT,
+                    tkp_mode INTEGER NOT NULL,
+                    tkp_category_id BIGINT,
+                    tkp_team_channel_id BIGINT,
+                    tkp_team_role_ids TEXT NOT NULL,
+                    tkp_title VARCHAR(100) NOT NULL,
+                    tkp_description VARCHAR(2000) NOT NULL,
+                    tkp_button_label VARCHAR(80) NOT NULL,
+                    tkp_welcome VARCHAR(1000),
+                    tkp_questions TEXT
+                )
+            """.trimIndent())
+            stmt.execute("""
+                CREATE TABLE IF NOT EXISTS table_ticket (
+                    pk_tkt_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                    tkt_guild_id BIGINT NOT NULL,
+                    tkt_panel_id BIGINT,
+                    tkt_panel_title VARCHAR(100) NOT NULL,
+                    tkt_team_role_ids TEXT NOT NULL,
+                    tkt_mode INTEGER NOT NULL,
+                    tkt_parent_id BIGINT NOT NULL,
+                    tkt_channel_id BIGINT,
+                    tkt_opener_id BIGINT,
+                    tkt_handler_id BIGINT,
+                    tkt_opened_at BIGINT NOT NULL,
+                    tkt_closed_at BIGINT,
+                    tkt_closed_by BIGINT,
+                    tkt_close_reason VARCHAR(500)
+                )
+            """.trimIndent())
             // Added: settings of /punishment as in V0.4.0.0.
             stmt.execute("""
                 CREATE TABLE IF NOT EXISTS table_punishment_config (

@@ -4,10 +4,12 @@ import de.sparkarmy.data.DBContext
 import de.sparkarmy.data.cache.UserCacheView
 import de.sparkarmy.database.entity.DataDeletionRequestEntity
 import de.sparkarmy.database.entity.ModerationLogEntity
+import de.sparkarmy.database.entity.TicketEntity
 import de.sparkarmy.database.entity.User
 import de.sparkarmy.database.table.DataDeletionRequests
 import de.sparkarmy.database.table.Guilds
 import de.sparkarmy.database.table.Members
+import de.sparkarmy.database.table.Tickets
 import de.sparkarmy.database.table.Users
 import de.sparkarmy.database.table.ModerationLogs
 import de.sparkarmy.model.honeypot.DeletionStatus
@@ -130,6 +132,8 @@ class GdprService(
      * - table_member: rows for the user deleted (guild-scoped when guildId is provided)
      * - table_moderation_log (guild-scoped when guildId is provided): reason and revert reason ->
      *   "[GELÖSCHT DSGVO]" where the user is the target; executor/reverted-by -> null where it is the user
+     * - table_ticket (guild-scoped when guildId is provided): opener, handler and closer -> null where
+     *   it is the user; close reason -> null where the user is the opener
      * - user cache: entry of the user forgotten (always global)
      * - message cache: messages of the user forgotten (guild-scoped when guildId is provided)
      * - table_data_deletion_request: retained as audit proof
@@ -169,6 +173,21 @@ class GdprService(
             }
             if (it.executorUserId == userId) it.executorUserId = null
             if (it.revertedBy == userId) it.revertedBy = null
+        }
+
+        // Added: tickets stay for the statistics of the team, without anything about the user.
+        TicketEntity.find {
+            val concernsUser = (Tickets.openerId eq userId) or
+                (Tickets.handlerId eq userId) or
+                (Tickets.closedBy eq userId)
+            if (guildId == null) concernsUser else concernsUser and (Tickets.guildId eq guildId)
+        }.forEach {
+            if (it.openerId == userId) {
+                it.openerId = null
+                it.closeReason = null
+            }
+            if (it.handlerId == userId) it.handlerId = null
+            if (it.closedBy == userId) it.closedBy = null
         }
     }
 }

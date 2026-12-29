@@ -26,6 +26,8 @@ class ServerLogListener(
 
     @BEventListener(mode = RunMode.ASYNC)
     suspend fun onAuditLogEntryCreate(event: GuildAuditLogEntryCreateEvent) {
+        // Added: e.g. ticket channels, which have their own log.
+        if (event.entry.userIdLong == event.jda.selfUser.idLong) return
         // First, as it needs no lookup and most entries are about something else.
         val change = describe(event.entry) ?: return
         val guild = event.guild

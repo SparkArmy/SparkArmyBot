@@ -1,0 +1,417 @@
+package de.sparkarmy.jda.interaction.slash.ticket
+
+import de.sparkarmy.database.entity.Guild
+import de.sparkarmy.database.table.Guilds
+import de.sparkarmy.model.GuildFeature
+import de.sparkarmy.service.ticket.TicketManager
+import de.sparkarmy.service.ticket.TicketManager.Problem
+import de.sparkarmy.service.ticket.TicketMessages
+import de.sparkarmy.service.ticket.TicketService
+import de.sparkarmy.service.ticket.TicketService.Ticket
+import dev.freya02.botcommands.jda.ktx.components.TextInput
+import dev.freya02.botcommands.jda.ktx.coroutines.await
+import io.github.freya022.botcommands.api.commands.annotations.Command
+import io.github.freya022.botcommands.api.commands.application.provider.GuildApplicationCommandManager
+import io.github.freya022.botcommands.api.commands.application.provider.GuildApplicationCommandProvider
+import io.github.freya022.botcommands.api.commands.application.slash.GuildSlashEvent
+import io.github.freya022.botcommands.api.components.Buttons
+import io.github.freya022.botcommands.api.components.annotations.ComponentData
+import io.github.freya022.botcommands.api.components.annotations.JDAButtonListener
+import io.github.freya022.botcommands.api.components.event.ButtonEvent
+import io.github.freya022.botcommands.api.core.entities.InputUser
+import io.github.freya022.botcommands.api.core.service.annotations.BService
+import io.github.freya022.botcommands.api.localization.annotations.LocalizationBundle
+import io.github.freya022.botcommands.api.localization.context.AppLocalizationContext
+import io.github.freya022.botcommands.api.localization.context.localizeUser
+import io.github.freya022.botcommands.api.modals.ModalEvent
+import io.github.freya022.botcommands.api.modals.Modals
+import io.github.freya022.botcommands.api.modals.annotations.ModalData
+import io.github.freya022.botcommands.api.modals.annotations.ModalHandler
+import io.github.freya022.botcommands.api.modals.annotations.ModalInput
+import io.github.freya022.botcommands.api.modals.create
+import io.github.oshai.kotlinlogging.KotlinLogging
+import kotlinx.coroutines.CancellationException
+import net.dv8tion.jda.api.components.actionrow.ActionRowChildComponent
+import net.dv8tion.jda.api.components.selections.EntitySelectMenu
+import net.dv8tion.jda.api.components.textinput.TextInputStyle
+import net.dv8tion.jda.api.entities.Member
+import net.dv8tion.jda.api.entities.Message
+import net.dv8tion.jda.api.interactions.InteractionHook
+import net.dv8tion.jda.api.utils.messages.MessageEditData
+import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.jdbc.transactions.transaction
+
+/** Button of a panel, created by `/ticket-panel`. */
+internal const val TICKET_OPEN = "Ticket: open"
+private const val JOIN = "Ticket: join"
+private const val CLAIM = "Ticket: claim"
+private const val ASSIGN = "Ticket: assign"
+private const val CLOSE = "Ticket: close"
+private const val REQUEST_CLOSE = "Ticket: request close"
+private const val CLOSE_ACCEPT = "Ticket: accept close"
+private const val CLOSE_DENY = "Ticket: deny close"
+
+private val logger = KotlinLogging.logger {}
+
+/**
+ * Command: /ticket
+ *
+ * Added: everything around single tickets, including the buttons in them. The command is visible to
+ * everyone, as team roles are set per panel; [TicketManager] checks who may do what.
+ */
+@Command
+@BService
+class TicketCommand(
+    private val service: TicketService,
+    private val ticketManager: TicketManager,
+    private val buttons: Buttons,
+    private val modals: Modals
+) : GuildApplicationCommandProvider, TicketManager.Buttons {
+
+    /** The questions travel along, as the panel can be changed while the modal is open. */
+    data class PendingTicket(val panelId: Long, val questions: List<String>)
+
+    override fun declareGuildApplicationCommands(manager: GuildApplicationCommandManager) {
+        val guildEntity = transaction {
+            Guild.find { Guilds.id eq manager.guild.idLong }.firstOrNull()
+        }
+        if (guildEntity?.guildFeatures?.contains(GuildFeature.MOD_TICKET) != true) return
+
+        manager.ofSubcommands("ticket") {
+            subcommand("add", ::add) {
+                description = "Adds a person to this ticket (team only)"
+                option("user") { description = "Who is added" }
+                customOption("localizationContext")
+            }
+            subcommand("remove", ::remove) {
+                description = "Removes a person from this ticket (team only)"
+                option("user") { description = "Who is removed" }
+                customOption("localizationContext")
+            }
+            subcommand("release", ::release) {
+                description = "Makes this ticket available to the whole team again (team only)"
+                customOption("localizationContext")
+            }
+            subcommand("reopen", ::reopen) {
+                description = "Reopens a closed ticket (team only)"
+                option("id") { description = "Number of the ticket" }
+                customOption("localizationContext")
+            }
+        }
+    }
+
+    // Buttons: they work after a restart, and again once a closed ticket is reopened.
+
+    override suspend fun ticket(ticketId: Long): List<ActionRowChildComponent> = listOf(
+        buttons.primary("Übernehmen").persistent { bindTo(CLAIM, ticketId); noTimeout() },
+        buttons.secondary("Zuweisen").persistent { bindTo(ASSIGN, ticketId); noTimeout() },
+        buttons.secondary("Gelöst?").persistent { bindTo(REQUEST_CLOSE, ticketId); noTimeout() },
+        buttons.danger("Schließen").persistent { bindTo(CLOSE, ticketId); noTimeout() }
+    )
+
+    override suspend fun join(ticketId: Long): ActionRowChildComponent =
+        buttons.primary("Beitreten").persistent { bindTo(JOIN, ticketId); noTimeout() }
+
+    @JDAButtonListener(TICKET_OPEN)
+    suspend fun onOpenButton(
+        event: ButtonEvent,
+        @ComponentData panelId: Long,
+        @LocalizationBundle("EventMessages") localizationContext: AppLocalizationContext
+    ) {
+        val guild = event.guild ?: return
+        val panel = service.findPanel(panelId, guild.idLong)
+        if (panel == null || panel.questions.isEmpty()) {
+            val hook = event.deferReply(true).await()
+            openTicket(hook, event.member ?: return, panelId, emptyList(), localizationContext)
+            return
+        }
+        // Has to be the first answer, therefore nothing else is checked before.
+        val modal = modals.create(panel.title.take(MAX_MODAL_TITLE)) {
+            panel.questions.forEachIndexed { index, question ->
+                label(question) {
+                    child = TextInput("answer$index", TextInputStyle.PARAGRAPH, isRequired = true) {
+                        maxLength = MAX_ANSWER_LENGTH
+                    }
+                }
+            }
+            bindTo(TICKET_OPEN, PendingTicket(panelId, panel.questions))
+        }
+        event.replyModal(modal).queue()
+    }
+
+    /** A modal has at most 5 fields; those which were not in it are null. */
+    @ModalHandler(TICKET_OPEN)
+    suspend fun onOpen(
+        event: ModalEvent,
+        @ModalData pending: PendingTicket,
+        @ModalInput("answer0") answer0: String?,
+        @ModalInput("answer1") answer1: String?,
+        @ModalInput("answer2") answer2: String?,
+        @ModalInput("answer3") answer3: String?,
+        @ModalInput("answer4") answer4: String?,
+        @LocalizationBundle("EventMessages") localizationContext: AppLocalizationContext
+    ) {
+        val hook = event.deferReply(true).await()
+        val answers = pending.questions.zip(listOf(answer0, answer1, answer2, answer3, answer4)) { question, answer ->
+            question to answer.orEmpty()
+        }
+        openTicket(hook, event.member ?: return, pending.panelId, answers, localizationContext)
+    }
+
+    private suspend fun openTicket(
+        hook: InteractionHook,
+        member: Member,
+        panelId: Long,
+        answers: List<Pair<String, String>>,
+        ctx: AppLocalizationContext
+    ) {
+        val panel = service.findPanel(panelId, member.guild.idLong) ?: return answer(hook, ctx, "ticket.panel_gone")
+        val result = ticketManager.open(member.guild, panel, member, answers, this)
+        val channel = "channel" to "<#${result.channelId}>"
+        when {
+            result.problem == null -> answer(hook, ctx, "ticket.opened", channel)
+            result.problem == Problem.ALREADY_OPEN && result.channelId != null ->
+                answer(hook, ctx, "ticket.already_open_channel", channel)
+            else -> answer(hook, ctx, result.problem.key)
+        }
+    }
+
+    @JDAButtonListener(JOIN)
+    suspend fun onJoinButton(
+        event: ButtonEvent,
+        @ComponentData ticketId: Long,
+        @LocalizationBundle("EventMessages") localizationContext: AppLocalizationContext
+    ) {
+        val hook = event.deferReply(true).await()
+        val ticket = find(hook, event.member, ticketId, localizationContext) ?: return
+        val problem = ticketManager.join(event.guild!!, ticket, event.member!!)
+        if (problem != null) answer(hook, localizationContext, problem.key)
+        else answer(hook, localizationContext, "ticket.joined", "channel" to "<#${ticket.channelId}>")
+    }
+
+    @JDAButtonListener(CLAIM)
+    suspend fun onClaimButton(
+        event: ButtonEvent,
+        @ComponentData ticketId: Long,
+        @LocalizationBundle("EventMessages") localizationContext: AppLocalizationContext
+    ) {
+        val hook = event.deferReply(true).await()
+        val ticket = find(hook, event.member, ticketId, localizationContext) ?: return
+        val problem = ticketManager.claim(event.guild!!, ticket, event.member!!)
+        answer(hook, localizationContext, problem?.key ?: "ticket.claimed")
+    }
+
+    @JDAButtonListener(ASSIGN)
+    suspend fun onAssignButton(
+        event: ButtonEvent,
+        @ComponentData ticketId: Long,
+        @LocalizationBundle("EventMessages") localizationContext: AppLocalizationContext
+    ) {
+        if (!checkTeam(event, ticketId, localizationContext)) return
+        val modal = modals.create(localizationContext.localizeUser("ticket.assign_title")) {
+            label(
+                localizationContext.localizeUser("ticket.assign_label"), -1, null,
+                EntitySelectMenu.create("user", EntitySelectMenu.SelectTarget.USER).build()
+            )
+            bindTo(ASSIGN, ticketId)
+        }
+        event.replyModal(modal).queue()
+    }
+
+    /** Before opening a modal. Checked again on submit, this only spares others the modal. */
+    private suspend fun checkTeam(event: ButtonEvent, ticketId: Long, ctx: AppLocalizationContext): Boolean {
+        val member = event.member ?: return false
+        val ticket = service.findTicket(ticketId, member.guild.idLong)
+        if (ticket != null && TicketManager.isTeam(member, ticket)) return true
+        val key = if (ticket == null) "ticket.not_found" else Problem.NOT_TEAM.key
+        event.reply(ctx.localizeUser(key)).setEphemeral(true).queue()
+        return false
+    }
+
+    @ModalHandler(ASSIGN)
+    suspend fun onAssign(
+        event: ModalEvent,
+        @ModalData ticketId: Long,
+        @ModalInput("user") user: InputUser?,
+        @LocalizationBundle("EventMessages") localizationContext: AppLocalizationContext
+    ) {
+        val hook = event.deferReply(true).await()
+        val ticket = find(hook, event.member, ticketId, localizationContext) ?: return
+        val target = user?.member ?: return answer(hook, localizationContext, "ticket.member_needed")
+        val problem = ticketManager.assign(event.guild!!, ticket, event.member!!, target)
+        answer(hook, localizationContext, problem?.key ?: "ticket.assigned")
+    }
+
+    @JDAButtonListener(CLOSE)
+    suspend fun onCloseButton(
+        event: ButtonEvent,
+        @ComponentData ticketId: Long,
+        @LocalizationBundle("EventMessages") localizationContext: AppLocalizationContext
+    ) {
+        // Added: only the team can close tickets.
+        if (!checkTeam(event, ticketId, localizationContext)) return
+        val modal = modals.create(localizationContext.localizeUser("ticket.close_title")) {
+            label(localizationContext.localizeUser("ticket.close_reason")) {
+                child = TextInput("reason", TextInputStyle.PARAGRAPH, isRequired = false) {
+                    maxLength = TicketService.MAX_REASON_LENGTH
+                }
+            }
+            bindTo(CLOSE, ticketId)
+        }
+        event.replyModal(modal).queue()
+    }
+
+    @ModalHandler(CLOSE)
+    suspend fun onClose(
+        event: ModalEvent,
+        @ModalData ticketId: Long,
+        @ModalInput("reason") reason: String?,
+        @LocalizationBundle("EventMessages") localizationContext: AppLocalizationContext
+    ) {
+        val hook = event.deferReply(true).await()
+        val guild = event.guild ?: return
+        val ticket = find(hook, event.member, ticketId, localizationContext) ?: return
+        val problem = ticketManager.close(guild, ticket, event.member!!, reason?.trim()?.ifEmpty { null })
+        // Before locking, see TicketManager.close.
+        answer(hook, localizationContext, problem?.key ?: "ticket.closed")
+        if (problem == null) lock(hook, guild, ticket, localizationContext)
+    }
+
+    private suspend fun lock(
+        hook: InteractionHook, guild: net.dv8tion.jda.api.entities.Guild, ticket: Ticket, ctx: AppLocalizationContext
+    ) {
+        if (!ticketManager.lock(guild, ticket)) answer(hook, ctx, "ticket.lock_failed")
+    }
+
+    @JDAButtonListener(REQUEST_CLOSE)
+    suspend fun onRequestCloseButton(
+        event: ButtonEvent,
+        @ComponentData ticketId: Long,
+        @LocalizationBundle("EventMessages") localizationContext: AppLocalizationContext
+    ) {
+        val hook = event.deferReply(true).await()
+        val ticket = find(hook, event.member, ticketId, localizationContext) ?: return
+        val answers = listOf(
+            buttons.success("Ja, schließen").persistent { bindTo(CLOSE_ACCEPT, ticketId); noTimeout() },
+            buttons.secondary("Nein, offen lassen").persistent { bindTo(CLOSE_DENY, ticketId); noTimeout() }
+        )
+        val problem = ticketManager.requestClose(event.guild!!, ticket, event.member!!, answers)
+        answer(hook, localizationContext, problem?.key ?: "ticket.close_requested")
+    }
+
+    @JDAButtonListener(CLOSE_ACCEPT)
+    suspend fun onCloseAccept(
+        event: ButtonEvent,
+        @ComponentData ticketId: Long,
+        @LocalizationBundle("EventMessages") localizationContext: AppLocalizationContext
+    ) {
+        val ticket = answerRequest(event, ticketId, localizationContext) ?: return
+        val guild = event.guild ?: return
+        val problem = ticketManager.close(guild, ticket, event.member!!, "Anliegen gelöst", requested = true)
+        replaceRequest(event, "Das Anliegen ist gelöst.")
+        if (problem != null) answer(event.hook, localizationContext, problem.key)
+        else lock(event.hook, guild, ticket, localizationContext)
+    }
+
+    @JDAButtonListener(CLOSE_DENY)
+    suspend fun onCloseDeny(
+        event: ButtonEvent,
+        @ComponentData ticketId: Long,
+        @LocalizationBundle("EventMessages") localizationContext: AppLocalizationContext
+    ) {
+        answerRequest(event, ticketId, localizationContext) ?: return
+        replaceRequest(event, "<@${event.user.idLong}> braucht noch Hilfe, das Ticket bleibt offen.")
+    }
+
+    /** Returns the ticket if whoever clicked opened it, otherwise answers the click. */
+    private suspend fun answerRequest(event: ButtonEvent, ticketId: Long, ctx: AppLocalizationContext): Ticket? {
+        event.deferEdit().await()
+        val ticket = find(event.hook, event.member, ticketId, ctx) ?: return null
+        if (ticket.openerId == event.user.idLong) return ticket
+        answer(event.hook, ctx, "ticket.close_not_opener")
+        return null
+    }
+
+    /** Replaces the question together with its buttons. */
+    private suspend fun replaceRequest(event: ButtonEvent, text: String) {
+        try {
+            event.hook.editOriginal(MessageEditData.fromCreateData(TicketMessages.notice(text)))
+                .setAllowedMentions(emptyList<Message.MentionType>())
+                .await()
+            buttons.deleteRows(event.message.components)
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            logger.warn { "Failed to replace a close request in channel ${event.channel.id}: $e" }
+        }
+    }
+
+    // Commands
+
+    suspend fun add(
+        event: GuildSlashEvent,
+        user: InputUser,
+        @LocalizationBundle("EventMessages") localizationContext: AppLocalizationContext
+    ) = inTicket(event, localizationContext, "ticket.member_added") { ticket ->
+        val target = user.member
+        if (target == null) "ticket.member_needed"
+        else ticketManager.addMember(event.guild, ticket, event.member, target)?.key
+    }
+
+    suspend fun remove(
+        event: GuildSlashEvent,
+        user: InputUser,
+        @LocalizationBundle("EventMessages") localizationContext: AppLocalizationContext
+    ) = inTicket(event, localizationContext, "ticket.member_removed") { ticket ->
+        ticketManager.removeMember(event.guild, ticket, event.member, user.idLong)?.key
+    }
+
+    suspend fun release(
+        event: GuildSlashEvent,
+        @LocalizationBundle("EventMessages") localizationContext: AppLocalizationContext
+    ) = inTicket(event, localizationContext, "ticket.released") { ticket ->
+        ticketManager.release(event.guild, ticket, event.member)?.key
+    }
+
+    /** Runs [action], which returns the key of a problem, on the ticket the command was used in. */
+    private suspend fun inTicket(
+        event: GuildSlashEvent, ctx: AppLocalizationContext, successKey: String, action: suspend (Ticket) -> String?
+    ) {
+        val hook = event.deferReply(true).await()
+        val ticket = service.findByChannel(event.channel.idLong) ?: return answer(hook, ctx, "ticket.not_here")
+        answer(hook, ctx, action(ticket) ?: successKey)
+    }
+
+    /** By number, as commands cannot be used in a locked thread. */
+    suspend fun reopen(
+        event: GuildSlashEvent,
+        id: Long,
+        @LocalizationBundle("EventMessages") localizationContext: AppLocalizationContext
+    ) {
+        val hook = event.deferReply(true).await()
+        val ticket = find(hook, event.member, id, localizationContext) ?: return
+        val problem = ticketManager.reopen(event.guild, ticket, event.member)
+        if (problem != null) answer(hook, localizationContext, problem.key)
+        else answer(hook, localizationContext, "ticket.reopened", "id" to id)
+    }
+
+    /** Always read again, as the state may have changed since the message was posted. */
+    private suspend fun find(hook: InteractionHook, member: Member?, id: Long, ctx: AppLocalizationContext): Ticket? {
+        val ticket = member?.let { service.findTicket(id, it.guild.idLong) }
+        if (ticket == null) answer(hook, ctx, "ticket.not_found")
+        return ticket
+    }
+
+    private suspend fun answer(
+        hook: InteractionHook, ctx: AppLocalizationContext, key: String, vararg args: Pair<String, Any>
+    ) {
+        hook.sendMessage(ctx.localizeUser(key, *args)).setEphemeral(true).await()
+    }
+
+    private companion object {
+        /** Limit of Discord. */
+        const val MAX_MODAL_TITLE = 45
+
+        /** Five answers and their questions have to fit into one message of 4000 characters. */
+        const val MAX_ANSWER_LENGTH = 700
+    }
+}

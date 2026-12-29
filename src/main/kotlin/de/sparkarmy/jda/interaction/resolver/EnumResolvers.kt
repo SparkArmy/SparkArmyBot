@@ -3,6 +3,7 @@ package de.sparkarmy.jda.interaction.resolver
 import de.sparkarmy.model.LogChannelType
 import de.sparkarmy.model.honeypot.HoneypotAction
 import de.sparkarmy.model.honeypot.ModerationAction
+import de.sparkarmy.model.ticket.TicketMode
 import io.github.freya022.botcommands.api.core.service.annotations.BService
 import io.github.freya022.botcommands.api.core.service.annotations.Resolver
 import io.github.freya022.botcommands.api.parameters.enumResolver
@@ -24,6 +25,10 @@ object EnumResolvers {
             .filter { it != ModerationAction.UNBAN && it != ModerationAction.LOG_ONLY }
             .toTypedArray()
     ) { nameFunction { it.choiceName } }
+
+    /** Added: private thread or own channel for `/ticket-panel`. */
+    @Resolver
+    fun ticketModeResolver() = enumResolver<TicketMode>()
 
     /** Log channel types for `/logging`. */
     @Resolver

@@ -12,5 +12,7 @@ enum class LogChannelType {
     // Added: messages and reactions.
     MESSAGE,
     // Added: name changes of members.
-    USER;
+    USER,
+    // Added: tickets and their panels.
+    TICKET;
 }

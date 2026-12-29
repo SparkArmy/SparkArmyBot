@@ -229,8 +229,9 @@ class GdprCommand(
         val request = service.getRequest(requestId, event.guild.idLong) ?: return
         // Added: the buttons below the log message are of no use anymore.
         notifier.closeRequestMessage(event.guild, request)
-        notifier.announceOutcome(event.guild, request, event.user.idLong)
-        notifier.notifyRequester(event.jda, event.guild, request)
+        // Changed: DM first, the closing message tells the admins if it could not be delivered.
+        val informed = notifier.notifyRequester(event.jda, event.guild, request)
+        notifier.announceOutcome(event.guild, request, event.user.idLong, informed)
     }
 
     private fun outcomeKey(result: GdprService.ProcessResult, successKey: String): String = when (result) {
@@ -351,8 +352,9 @@ class GdprCommand(
         }
 
         if (result == GdprService.ProcessResult.SUCCESS) {
-            notifier.announceOutcome(guild, request, answerEvent.user.idLong)
-            notifier.notifyRequester(logEvent.jda, guild, request)
+            // Changed: DM first, the closing message tells the admins if it could not be delivered.
+            val informed = notifier.notifyRequester(logEvent.jda, guild, request)
+            notifier.announceOutcome(guild, request, answerEvent.user.idLong, informed)
         }
     }
 

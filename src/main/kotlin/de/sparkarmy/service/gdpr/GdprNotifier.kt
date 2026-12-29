@@ -14,6 +14,8 @@ import net.dv8tion.jda.api.JDA
 import net.dv8tion.jda.api.components.actionrow.ActionRowChildComponent
 import net.dv8tion.jda.api.entities.Guild
 import net.dv8tion.jda.api.entities.channel.middleman.GuildMessageChannel
+import net.dv8tion.jda.api.exceptions.ErrorResponseException
+import net.dv8tion.jda.api.requests.ErrorResponse
 import net.dv8tion.jda.api.utils.messages.MessageCreateData
 import java.time.Instant
 
@@ -45,17 +47,24 @@ class GdprNotifier(
         service.setLogMessage(request.id.value, sent.channel.idLong, sent.message.idLong)
     }
 
-    /** Posts that [request] is closed, without naming the requester. */
+    /**
+     * Posts that [request] is closed, without naming the requester.
+     *
+     * @param requesterInformed result of [notifyRequester]; if false, the admins are told that the
+     * requester does not know the outcome yet
+     */
     suspend fun announceOutcome(
         guild: Guild,
         request: DataDeletionRequestEntity,
-        adminId: Long
+        adminId: Long,
+        requesterInformed: Boolean
     ) = bestEffort("announce the outcome of", request, guild) {
         val message = LogMessages.gdprOutcome(
             requestId = request.id.value,
             approved = isApproved(request),
             // An admin who decided their own request is the requester and must not be named.
-            adminId = adminId.takeIf { it != request.userId }
+            adminId = adminId.takeIf { it != request.userId },
+            requesterInformed = requesterInformed
         )
         postToGdprChannel(guild, request.id.value, message)
     }
@@ -76,15 +85,25 @@ class GdprNotifier(
         request.userId, request.id.value, Instant.ofEpochMilli(request.requestedAt), isApproved(request)
     )
 
-    /** Tells the requester by DM how [request] was decided. */
-    suspend fun notifyRequester(
-        jda: JDA,
-        guild: Guild,
-        request: DataDeletionRequestEntity
-    ) = bestEffort("send the outcome DM of", request, guild) {
+    /**
+     * Tells the requester by DM how [request] was decided. Changed: returns whether that worked, so
+     * the admins can be told otherwise.
+     */
+    suspend fun notifyRequester(jda: JDA, guild: Guild, request: DataDeletionRequestEntity): Boolean = try {
         // Retrieved instead of read from cache, the requester may have left the server.
         val user = jda.retrieveUserById(request.userId).await()
         user.openPrivateChannel().await().sendMessage(dmText(request)).await()
+        true
+    } catch (e: Exception) {
+        if (e is CancellationException) throw e
+        val id = request.id.value
+        // Changed: users who left the server or closed their DMs are to be expected, no warning.
+        if (e is ErrorResponseException && e.errorCode in UNREACHABLE_CODES) {
+            logger.info { "Requester of GDPR request $id in guild ${guild.idLong} cannot be reached by DM (${e.errorCode})" }
+        } else {
+            logger.warn { "Failed to send the outcome DM of GDPR request $id in guild ${guild.idLong}: $e" }
+        }
+        false
     }
 
     // APPROVED only exists in rows from before approval completed a request.
@@ -174,5 +193,17 @@ class GdprNotifier(
             }
         }
         return sent
+    }
+
+    internal companion object {
+        /** Errors which only mean that a user cannot get DMs from the bot. */
+        val UNREACHABLE_CODES = setOf(
+            // The user left the server.
+            ErrorResponse.NO_MUTUAL_GUILDS.code,
+            // DMs are closed or the bot is blocked.
+            ErrorResponse.CANNOT_SEND_TO_USER.code,
+            // The account was deleted.
+            ErrorResponse.UNKNOWN_USER.code
+        )
     }
 }

@@ -9,6 +9,7 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.runBlocking
+import net.dv8tion.jda.api.JDA
 import net.dv8tion.jda.api.Permission
 import net.dv8tion.jda.api.components.actionrow.ActionRow
 import net.dv8tion.jda.api.components.buttons.Button
@@ -16,9 +17,13 @@ import net.dv8tion.jda.api.components.container.Container
 import net.dv8tion.jda.api.components.textdisplay.TextDisplay
 import net.dv8tion.jda.api.entities.Guild
 import net.dv8tion.jda.api.entities.Message
+import net.dv8tion.jda.api.entities.User
+import net.dv8tion.jda.api.entities.channel.concrete.PrivateChannel
 import net.dv8tion.jda.api.entities.channel.concrete.TextChannel
 import net.dv8tion.jda.api.entities.channel.middleman.GuildChannel
 import net.dv8tion.jda.api.entities.channel.middleman.GuildMessageChannel
+import net.dv8tion.jda.api.exceptions.ErrorResponseException
+import net.dv8tion.jda.api.requests.restaction.CacheRestAction
 import net.dv8tion.jda.api.requests.restaction.MessageCreateAction
 import net.dv8tion.jda.api.requests.restaction.MessageEditAction
 import net.dv8tion.jda.api.utils.messages.MessageCreateData
@@ -116,6 +121,8 @@ class GdprNotifierTest {
 
         // The last case is an admin who decides their own request.
         for ((approved, decidedBy) in listOf(true to admin, false to admin, true to requester)) {
+            // Added: the admins are only told if the DM failed.
+            val informed = approved
             val sent = mutableListOf<MessageCreateData>()
             val channel = textChannel(20L)
             val action = channel.sendMessage(LogMessages.dropped(1))
@@ -123,13 +130,14 @@ class GdprNotifierTest {
 
             val requestId = service.createRequest(requester, 1L, "reason")
             service.processRequest(requestId, 1L, approved, decidedBy)
-            notifier.announceOutcome(guild(system = textChannel(11L), configured = channel), service.getRequest(requestId, 1L)!!, decidedBy)
+            notifier.announceOutcome(guild(system = textChannel(11L), configured = channel), service.getRequest(requestId, 1L)!!, decidedBy, informed)
 
             val text = (sent.single().components.single() as Container).components
                 .filterIsInstance<TextDisplay>().joinToString("\n") { it.content }
             assertTrue("#$requestId" in text)
             assertTrue((if (approved) "Angenommen" else "Abgelehnt") in text)
             assertFalse("$requester" in text)
+            assertEquals(!informed, "nicht per DM informiert" in text)
             assertEquals(decidedBy == admin, "<@$admin>" in text)
         }
     }
@@ -168,5 +176,35 @@ class GdprNotifierTest {
         notifier.closeRequestMessage(guild(textChannel(11L), channel), service.getRequest(requestId, 1L)!!)
 
         verify(exactly = 0) { channel.editMessageById(any<Long>(), any<MessageEditData>()) }
+    }
+
+    @Test
+    fun `it is reported whether the requester got the DM`() = runBlocking<Unit> {
+        val requestId = service.createRequest(2L, 1L, "reason")
+        service.processRequest(requestId, 1L, approved = true, processedBy = 7L)
+        val request = service.getRequest(requestId, 1L)!!
+        val noMutualGuilds = mockk<ErrorResponseException>(relaxed = true) { every { errorCode } returns 50278 }
+
+        // The code Discord sends for users who left the server is an expected one.
+        assertTrue(50278 in GdprNotifier.UNREACHABLE_CODES)
+
+        val guild = guild(textChannel(11L))
+        assertTrue(notifier.notifyRequester(jda(CompletableFuture.completedFuture(mockk())), guild, request))
+        assertFalse(notifier.notifyRequester(jda(CompletableFuture.failedFuture(noMutualGuilds)), guild, request))
+        assertFalse(notifier.notifyRequester(jda(CompletableFuture.failedFuture(IllegalStateException())), guild, request))
+    }
+
+    /** A JDA instance in which sending a DM to user 2 ends with [result]. */
+    private fun jda(result: CompletableFuture<Message>): JDA {
+        val send = mockk<MessageCreateAction> { every { submit(true) } returns result }
+        val dm = mockk<PrivateChannel> { every { sendMessage(any<CharSequence>()) } returns send }
+        val open = mockk<CacheRestAction<PrivateChannel>> {
+            every { submit(true) } returns CompletableFuture.completedFuture(dm)
+        }
+        val user = mockk<User> { every { openPrivateChannel() } returns open }
+        val lookup = mockk<CacheRestAction<User>> {
+            every { submit(true) } returns CompletableFuture.completedFuture(user)
+        }
+        return mockk { every { retrieveUserById(2L) } returns lookup }
     }
 }

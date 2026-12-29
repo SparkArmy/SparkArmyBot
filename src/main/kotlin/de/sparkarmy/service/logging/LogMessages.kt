@@ -102,12 +102,19 @@ object LogMessages {
     /**
      * Added: a deletion request was decided and is closed. Deliberately does not take the requester,
      * who must not be named. [adminId] is null if the admin must not be named either.
+     * Changed: mentions if the requester could not be informed by DM.
      */
-    fun gdprOutcome(requestId: Long, approved: Boolean, adminId: Long?): MessageCreateData = message(
+    fun gdprOutcome(
+        requestId: Long,
+        approved: Boolean,
+        adminId: Long?,
+        requesterInformed: Boolean
+    ): MessageCreateData = message(
         "DSGVO / GDPR Löschanfrage abgeschlossen", if (approved) GREEN else GREY,
         "Anfrage-ID" to "#$requestId",
         "Ergebnis" to if (approved) "Angenommen, die Daten wurden gelöscht/anonymisiert" else "Abgelehnt, es wurden keine Daten gelöscht",
         "Bearbeitet von" to adminId?.let(::user),
+        "Hinweis" to "Der Antragsteller konnte nicht per DM informiert werden.".takeUnless { requesterInformed },
         "Zeit" to time(Instant.now())
     )
 

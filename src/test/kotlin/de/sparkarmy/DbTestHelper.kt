@@ -59,6 +59,51 @@ fun testDb(): DBContext {
                     ml_appealed_at BIGINT
                 )
             """.trimIndent())
+            // Added: reaction roles as in V0.2.0.0 to V0.2.5.2 and V0.5.1.0.
+            stmt.execute("""
+                CREATE TABLE IF NOT EXISTS table_reaction_role (
+                    pk_rr_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                    fk_rr_guild_id BIGINT NOT NULL,
+                    rr_message_id BIGINT NOT NULL,
+                    rr_channel_id BIGINT NOT NULL,
+                    rr_role_id BIGINT NOT NULL,
+                    rr_emoji VARCHAR(100),
+                    rr_description VARCHAR(500),
+                    rr_button_text VARCHAR(80),
+                    rr_draft_group_id VARCHAR(255),
+                    rr_status VARCHAR(50) NOT NULL DEFAULT 'DRAFT',
+                    rr_label VARCHAR(100),
+                    rr_is_configured BOOLEAN NOT NULL DEFAULT FALSE,
+                    rr_source_message_id BIGINT,
+                    rr_draft_channel_id BIGINT,
+                    rr_draft_message_id BIGINT
+                )
+            """.trimIndent())
+            stmt.execute("""
+                CREATE TABLE IF NOT EXISTS table_reaction_role_target_channel (
+                    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                    reaction_role_id BIGINT NOT NULL REFERENCES table_reaction_role (pk_rr_id) ON DELETE CASCADE,
+                    channel_id BIGINT NOT NULL
+                )
+            """.trimIndent())
+            stmt.execute("""
+                CREATE TABLE IF NOT EXISTS table_reaction_role_published_message (
+                    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                    reaction_role_id BIGINT NOT NULL REFERENCES table_reaction_role (pk_rr_id) ON DELETE CASCADE,
+                    channel_id BIGINT NOT NULL,
+                    message_id BIGINT NOT NULL
+                )
+            """.trimIndent())
+            stmt.execute("""
+                CREATE TABLE IF NOT EXISTS table_reaction_role_container (
+                    pk_rrc_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                    rrc_guild_id BIGINT NOT NULL,
+                    rrc_message_id BIGINT UNIQUE,
+                    rrc_draft_group_id VARCHAR(255),
+                    rrc_title VARCHAR(200),
+                    rrc_description VARCHAR(1000)
+                )
+            """.trimIndent())
             // Added: tickets as in V0.5.0.0.
             stmt.execute("""
                 CREATE TABLE IF NOT EXISTS table_ticket_panel (

@@ -10,6 +10,7 @@ class ReactionRoleContainer(id: EntityID<Long>) : Entity<Long>(id) {
 
     var guildId by ReactionRoleContainers.guildId
     var messageId by ReactionRoleContainers.messageId
+    var draftGroupId by ReactionRoleContainers.draftGroupId
     var title by ReactionRoleContainers.title
     var description by ReactionRoleContainers.description
 }

@@ -3,11 +3,10 @@ package de.sparkarmy.jda.listener
 import de.sparkarmy.data.DBContext
 import de.sparkarmy.data.cache.GuildCacheView
 import de.sparkarmy.database.entity.ReactionRole
-import de.sparkarmy.database.entity.ReactionRolePublishedMessage
-import de.sparkarmy.database.table.ReactionRolePublishedMessages
 import de.sparkarmy.database.table.ReactionRoles
 import de.sparkarmy.jda.interaction.slash.admin.util.ReactionRoleLocalization
 import de.sparkarmy.jda.interaction.slash.admin.util.ReactionRoleManager
+import de.sparkarmy.jda.interaction.slash.admin.util.ReactionRoleService
 import dev.freya02.botcommands.jda.ktx.components.TextInput
 import dev.freya02.botcommands.jda.ktx.coroutines.await
 import dev.freya02.botcommands.jda.ktx.messages.MessageCreate
@@ -46,6 +45,8 @@ private val logger = KotlinLogging.logger {}
 class ReactionRoleListener(
     private val dbContext: DBContext,
     private val manager: ReactionRoleManager,
+    // Added
+    private val service: ReactionRoleService,
     private val modals: Modals,
     private val guildCacheView: GuildCacheView
 ) {
@@ -96,7 +97,8 @@ class ReactionRoleListener(
         val title = titleInput.ifBlank { localizationContext.localizeUser("reactionrole.draft_title_fallback") }
         val description = descriptionInput.takeIf { it.isNotBlank() }
 
-        manager.saveContainer(guildEntityId.value, 0, title, description)
+        // Changed: per draft, they used to share one entry.
+        service.saveContainer(guildEntityId.value, draftGroupId, title, description)
 
         val content = buildString {
             appendLine(title)
@@ -297,18 +299,8 @@ class ReactionRoleListener(
         val firstRole = draftGroup.first()
         if (firstRole.guildId.value != guild.idLong) return
 
-        // Save container title/description to dedicated table
-        val messageId = firstRole.sourceMessageId
-            ?: dbContext.doTransaction {
-                draftGroup.mapNotNull { rr ->
-                    ReactionRolePublishedMessage.find {
-                        ReactionRolePublishedMessages.reactionRoleId.eq(rr.id.value)
-                    }.firstOrNull()?.messageId
-                }.maxOrNull()
-            }
-        if (messageId != null) {
-            manager.saveContainer(guild.idLong, messageId, title, description)
-        }
+        // Changed: belongs to the draft group, no matter if and where it was published.
+        service.saveContainer(guild.idLong, draftGroupId, title, description)
 
         event.replyLocalizedEphemeral(localizationContext, "reactionrole.container_saved").queue()
     }
@@ -327,7 +319,7 @@ class ReactionRoleListener(
         val firstRole = draftGroup.first()
         if (firstRole.guildId.value != guild.idLong) return
 
-        val container = manager.findContainerByMessageId(guild.idLong, firstRole.sourceMessageId ?: 0L)
+        val container = service.findContainer(guild.idLong, draftGroupId)
 
         event.replyModal(
             modals.create(localizationContext.localizeUser("reactionrole.edit_container_modal_title")) {
@@ -372,8 +364,8 @@ class ReactionRoleListener(
             return
         }
 
-        val container = manager.findContainerByMessageId(guild.idLong, roles.first().sourceMessageId ?: 0L)
-        val [_, failedChannelIds] = manager.publishDraft(
+        val container = service.findContainer(guild.idLong, draftGroupId)
+        val [messageIds, failedChannelIds] = manager.publishDraft(
             draftGroupId,
             localizationContext,
             container?.title,
@@ -384,8 +376,10 @@ class ReactionRoleListener(
             val failedChannels = failedChannelIds.joinToString(", ") { chId ->
                 event.jda.getTextChannelById(chId)?.name ?: chId.toString()
             }
+            // Changed: says so if it was not published at all.
+            val key = if (messageIds.isEmpty()) "reactionrole.publish_failed" else "reactionrole.publish_partial_failure"
             event.replyLocalizedEphemeral(
-                localizationContext, "reactionrole.publish_partial_failure",
+                localizationContext, key,
                 "channels" to failedChannels
             ).queue()
         } else {

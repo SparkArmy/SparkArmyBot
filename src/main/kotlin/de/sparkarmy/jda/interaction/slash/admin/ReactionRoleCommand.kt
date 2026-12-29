@@ -2,11 +2,13 @@ package de.sparkarmy.jda.interaction.slash.admin
 
 import de.sparkarmy.database.entity.Guild
 import de.sparkarmy.database.table.Guilds
+import de.sparkarmy.jda.interaction.slash.admin.util.ReactionRoleService
 import de.sparkarmy.jda.interaction.slash.admin.util.ReactionRoleLocalization
 import de.sparkarmy.jda.interaction.slash.admin.util.ReactionRoleManager
 import de.sparkarmy.jda.interaction.slash.admin.util.parseMessageId
 import de.sparkarmy.model.GuildFeature
 import dev.freya02.botcommands.jda.ktx.components.TextInput
+import dev.freya02.botcommands.jda.ktx.coroutines.await
 import dev.freya02.botcommands.jda.ktx.messages.MessageCreate
 import io.github.freya022.botcommands.api.commands.annotations.Command
 import io.github.freya022.botcommands.api.commands.application.provider.GuildApplicationCommandManager
@@ -16,12 +18,15 @@ import io.github.freya022.botcommands.api.components.Buttons
 import io.github.freya022.botcommands.api.core.service.annotations.BService
 import io.github.freya022.botcommands.api.localization.annotations.LocalizationBundle
 import io.github.freya022.botcommands.api.localization.context.AppLocalizationContext
+import io.github.freya022.botcommands.api.localization.context.localizeUser
 import io.github.freya022.botcommands.api.localization.context.replyLocalizedEphemeral
 import io.github.freya022.botcommands.api.modals.Modals
 import io.github.freya022.botcommands.api.modals.create
 import net.dv8tion.jda.api.Permission
 import net.dv8tion.jda.api.components.selections.EntitySelectMenu
 import net.dv8tion.jda.api.components.textinput.TextInputStyle
+import net.dv8tion.jda.api.entities.Message
+import net.dv8tion.jda.api.entities.Role
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import java.awt.Color
@@ -33,6 +38,8 @@ class ReactionRoleCommand(
     private val manager: ReactionRoleManager,
     private val modals: Modals,
     private val buttons: Buttons,
+    // Added: finds, lists and deletes published reaction roles.
+    private val service: ReactionRoleService,
 ) : GuildApplicationCommandProvider {
 
     override fun declareGuildApplicationCommands(manager: GuildApplicationCommandManager) {
@@ -54,6 +61,14 @@ class ReactionRoleCommand(
                 customOption("localizationContext")
             }
 
+            // Added
+            subcommand("delete", ::delete) {
+                description = "Deletes a reaction role and its messages, or only one of its roles"
+                option("message") { description = "Link or ID of one of its messages" }
+                option("role") { description = "Only remove this role and keep the others" }
+                customOption("localizationContext")
+            }
+
             subcommand("list", ::list) {
                 customOption("localizationContext")
                 option("message") { }
@@ -67,7 +82,7 @@ class ReactionRoleCommand(
     ) {
         val member = event.member
         if (!member.hasPermission(Permission.MANAGE_ROLES)) {
-            event.replyLocalizedEphemeral(localizationContext, "reactionrole.permission_denied")
+            event.replyLocalizedEphemeral(localizationContext, "reactionrole.permission_denied").queue()
             return
         }
 
@@ -106,18 +121,18 @@ class ReactionRoleCommand(
     ) {
         val member = event.member
         if (!member.hasPermission(Permission.MANAGE_ROLES)) {
-            event.replyLocalizedEphemeral(localizationContext, "reactionrole.permission_denied")
+            event.replyLocalizedEphemeral(localizationContext, "reactionrole.permission_denied").queue()
             return
         }
 
         val messageId = message.parseMessageId() ?: run {
-            event.replyLocalizedEphemeral(localizationContext, "reactionrole.message_id_parse_failed")
+            event.replyLocalizedEphemeral(localizationContext, "reactionrole.message_id_parse_failed").queue()
             return
         }
 
-        val roles = manager.findReactionRolesByMessage(event.guild.idLong, messageId)
-        if (roles.isEmpty()) {
-            event.replyLocalizedEphemeral(localizationContext, "reactionrole.not_found_combo")
+        // Changed: found by each of its messages, not only by the first one.
+        val group = service.find(event.guild.idLong, messageId) ?: run {
+            event.replyLocalizedEphemeral(localizationContext, "reactionrole.not_found_combo").queue()
             return
         }
 
@@ -126,14 +141,10 @@ class ReactionRoleCommand(
         } ?: return
         val guildEntityId = guildEntity.id
 
-        val draftGroupId = roles.first().draftGroupId ?: run {
+        val draftGroupId = group.draftGroupId ?: run {
             val newDraftGroupId = UUID.randomUUID().toString()
-            for (role in roles) {
-                manager.createDraftReactionRole(guildEntityId, newDraftGroupId, role.roleId)
-                val targetChannels = manager.getTargetChannels(role.draftGroupId ?: "")
-                if (targetChannels.isNotEmpty()) {
-                    manager.saveTargetChannels(newDraftGroupId, targetChannels.toList())
-                }
+            for (roleId in group.roleIds) {
+                manager.createDraftReactionRole(guildEntityId, newDraftGroupId, roleId)
             }
             newDraftGroupId
         }
@@ -141,7 +152,7 @@ class ReactionRoleCommand(
         val draftGroup = manager.getDraftGroup(draftGroupId)
         val rows = manager.buildDraftActionRows(draftGroupId, draftGroup, localizationContext)
 
-        val container = manager.findContainerByMessageId(event.guild.idLong, messageId)
+        val container = service.findContainer(event.guild.idLong, draftGroupId)
         val title = container?.title ?: localizationContext.localizeUser("reactionrole.draft_title_fallback")
         val description = container?.description
 
@@ -191,6 +202,54 @@ class ReactionRoleCommand(
         ).setEphemeral(true).queue()
     }
 
+    /** Added: deletes everything published together with [message], or only [role] of it. */
+    suspend fun delete(
+        event: GuildSlashEvent,
+        message: String,
+        @LocalizationBundle("EventMessages") localizationContext: AppLocalizationContext,
+        role: Role? = null
+    ) {
+        if (!event.member.hasPermission(Permission.MANAGE_ROLES)) {
+            event.replyLocalizedEphemeral(localizationContext, "reactionrole.permission_denied").queue()
+            return
+        }
+        val messageId = message.parseMessageId() ?: run {
+            event.replyLocalizedEphemeral(localizationContext, "reactionrole.message_id_parse_failed").queue()
+            return
+        }
+
+        // Deleting several messages may take longer than Discord's 3 second reply window.
+        val hook = event.deferReply(true).await()
+        val guild = event.guild
+        val group = service.find(guild.idLong, messageId)
+        val text = when {
+            group == null -> localizationContext.localizeUser("reactionrole.not_found_combo")
+            role != null && role.idLong !in group.roleIds ->
+                localizationContext.localizeUser("reactionrole.role_not_in_message")
+            // Without its last role, the message would have no buttons left.
+            role != null && group.roleIds.any { it != role.idLong } -> {
+                service.deleteRole(group, role.idLong)
+                val failed = group.draftGroupId?.let { manager.updatePublishedMessages(it, localizationContext) }
+                    ?: group.foreignMessages.map { it.channelId }
+                if (failed.isEmpty()) localizationContext.localizeUser("reactionrole.role_deleted")
+                else localizationContext.localizeUser(
+                    "reactionrole.role_deleted_partial", "channels" to failed.joinToString(", ") { "<#$it>" }
+                )
+            }
+            else -> {
+                val left = service.deleteAll(guild, group)
+                if (left.isEmpty()) localizationContext.localizeUser("reactionrole.deleted")
+                else localizationContext.localizeUser(
+                    "reactionrole.deleted_messages_left",
+                    "links" to left.joinToString("\n") {
+                        "https://discord.com/channels/${guild.id}/${it.channelId}/${it.messageId}"
+                    }
+                )
+            }
+        }
+        hook.sendMessage(text.take(Message.MAX_CONTENT_LENGTH)).setEphemeral(true).await()
+    }
+
     suspend fun list(
         event: GuildSlashEvent,
         @LocalizationBundle("EventMessages") localizationContext: AppLocalizationContext,
@@ -200,93 +259,60 @@ class ReactionRoleCommand(
 
         if (message != null) {
             val messageId = message.parseMessageId() ?: run {
-                event.replyLocalizedEphemeral(localizationContext, "reactionrole.message_id_parse_failed")
+                event.replyLocalizedEphemeral(localizationContext, "reactionrole.message_id_parse_failed").queue()
                 return
             }
-            listForMessage(guild.idLong, messageId, event, localizationContext)
+            // Changed: both lists read the messages it was really published with.
+            reply(event, localizationContext, listOfNotNull(service.find(guild.idLong, messageId)), "reactionrole.list_empty_message")
         } else {
-            listForGuild(guild.idLong, event, localizationContext)
+            reply(event, localizationContext, service.list(guild.idLong), "reactionrole.list_empty_guild")
         }
     }
 
-    private suspend fun listForMessage(
-        guildId: Long,
-        messageId: Long,
+    /** Changed: one function for both lists. Shows the channels with links to the messages, and the roles. */
+    private fun reply(
         event: GuildSlashEvent,
-        localizationContext: AppLocalizationContext
+        localizationContext: AppLocalizationContext,
+        groups: List<ReactionRoleService.Group>,
+        emptyKey: String
     ) {
-        val roles = manager.getReactionRolesForMessage(guildId, messageId)
-        val content = if (roles.isEmpty()) {
-            MessageCreate {
-                container {
-                    text(localizationContext.localizeUser("reactionrole.list_empty_message"))
-                }
-                builder.useComponentsV2(true)
+        val lines = groups.map { group ->
+            val messages = group.allMessages.joinToString(", ") {
+                val channel = event.guild.getGuildChannelById(it.channelId)
+                if (channel == null) ReactionRoleLocalization.listUnknownChannel(localizationContext)
+                else "[#${channel.name}](https://discord.com/channels/${event.guild.id}/${it.channelId}/${it.messageId})"
             }
-        } else {
-            MessageCreate {
-                builder.useComponentsV2(true)
-                container {
+            val roles = group.entries.joinToString(", ") {
+                val name = event.guild.getRoleById(it.roleId)?.name
+                    ?: ReactionRoleLocalization.listUnknownRole(localizationContext, it.roleId)
+                listOfNotNull(it.emoji?.ifEmpty { null }, name).joinToString(" ")
+            }
+            "- $messages: $roles"
+        }
+        // Whole lines only, as Discord rejects longer messages.
+        var length = 0
+        val shown = lines.takeWhile { line ->
+            length += line.length + 1
+            length <= MAX_LIST_LENGTH
+        }
+        val content = MessageCreate {
+            builder.useComponentsV2(true)
+            container {
+                if (groups.isEmpty()) {
+                    text(localizationContext.localizeUser(emptyKey))
+                } else {
                     accentColor = Color(129, 63, 203)
                     text(localizationContext.localizeUser("reactionrole.list_reaction_role_message"))
                     separator()
-                    text(roles.joinToString("\n") { r ->
-                        val role =
-                            event.jda.getRoleById(r.roleId)
-                                ?: return@joinToString ReactionRoleLocalization.listUnknownRole(
-                                    localizationContext,
-                                    r.roleId
-                                )
-                        "| ${r.emoji} | ${role.name}"
-                    }
-                    )
+                    text(shown.joinToString("\n") + if (shown.size < lines.size) "\n…" else "")
                 }
             }
         }
         event.reply(content).setEphemeral(true).queue()
     }
 
-    private suspend fun listForGuild(
-        guildId: Long,
-        event: GuildSlashEvent,
-        localizationContext: AppLocalizationContext
-    ) {
-        val roles = manager.getReactionRolesForGuild(guildId)
-        val content = if (roles.isEmpty()) {
-            MessageCreate {
-                container {
-                    text(localizationContext.localizeUser("reactionrole.list_empty_guild"))
-                }
-                builder.useComponentsV2(true)
-            }
-        } else {
-            MessageCreate {
-                container {
-                    accentColor = Color(129, 63, 203)
-                    text(localizationContext.localizeUser("reactionrole.list_reaction_role_message"))
-                    separator()
-                    text(roles.groupBy { it.messageId }
-                        .map { (messageId, messageRoles) ->
-                            val channel = event.jda.getTextChannelById(messageRoles.first().channelId)
-                            val channelName =
-                                channel?.name ?: ReactionRoleLocalization.listUnknownChannel(localizationContext)
-                            "- Kanal #$channelName (Nachricht $messageId): ${
-                                messageRoles.joinToString(", ") { r ->
-                                    val role =
-                                        event.jda.getRoleById(r.roleId) ?: return@joinToString ReactionRoleLocalization.listUnknownRole(
-                                            localizationContext,
-                                            r.roleId
-                                        )
-                                    "${r.emoji} ${role.name}"
-                                }
-                            }"
-                        }
-                        .joinToString("\n")
-                    )
-                }
-                builder.useComponentsV2(true)
-            }
-        }
-        event.reply(content).setEphemeral(true).queue()
+    private companion object {
+        /** Discord allows 4000 characters including the headline. */
+        const val MAX_LIST_LENGTH = 3800
     }
 }

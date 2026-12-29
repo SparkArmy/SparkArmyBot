@@ -4,3 +4,5 @@
 /.idea/
 /logs/
 /.kotlin/
+# Added: local plan notes of the Kilo assistant, not part of the project.
+/.kilo/

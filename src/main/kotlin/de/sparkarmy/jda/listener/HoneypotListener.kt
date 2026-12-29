@@ -6,6 +6,8 @@ import de.sparkarmy.model.honeypot.HoneypotAction
 import de.sparkarmy.model.honeypot.LogSource
 import de.sparkarmy.model.honeypot.ModerationAction
 import de.sparkarmy.service.honeypot.HoneypotService
+import de.sparkarmy.service.logging.LogMessageSender
+import de.sparkarmy.service.logging.LogMessages
 import de.sparkarmy.service.logging.LoggingService
 import de.sparkarmy.service.moderation.ModerationService
 import de.sparkarmy.service.persistence.PersistenceService
@@ -29,7 +31,8 @@ import java.util.concurrent.TimeUnit
 private val logger = KotlinLogging.logger {}
 
 private const val DEFAULT_TIMEOUT_MINUTES = 60L
-private const val DEFAULT_REASON = "Honeypot"
+// Changed: visible in Discord's audit log, so it uses the public name of the feature.
+private const val DEFAULT_REASON = "Catch-Zone"
 
 // Added: a ban also removes everything the member wrote on the server within this time.
 private const val BAN_DELETION_HOURS = 1
@@ -43,7 +46,9 @@ class HoneypotListener(
     private val service: HoneypotService,
     private val moderationService: ModerationService,
     private val persistenceService: PersistenceService,
-    private val loggingService: LoggingService
+    private val loggingService: LoggingService,
+    // Added: posts the announcement through the log channel's webhook.
+    private val logMessageSender: LogMessageSender
 ) {
 
     // Changed: no listener timeout (negative value). Actions of one guild are queued, during a raid
@@ -167,6 +172,8 @@ class HoneypotListener(
      * Added: announces a honeypot hit in the guild's MODERATION log channel.
      * Changed: falls back to the system channel and then the first usable text channel, it used
      * to give up silently without a MODERATION channel. The fallback is not persisted.
+     * Changed: posted as a container by [LogMessageSender] in the background, which also tries the
+     * next channel if sending fails. A raid must not have to wait for its announcements.
      * Best effort, a failure must not affect the action or its log entry.
      */
     private suspend fun postToModerationChannel(
@@ -176,25 +183,22 @@ class HoneypotListener(
         config: HoneypotService.ConfigDto
     ) {
         try {
-            val text = buildString {
-                appendLine("**Honeypot ausgelöst**")
-                appendLine("Benutzer: <@${user.idLong}> (${user.idLong})")
-                appendLine("Kanal: <#$channelId>")
-                appendLine("Aktion: ${config.action}")
-                config.reason?.let { appendLine("Grund: $it") }
+            val channels = notificationChannels(guild)
+            if (channels.isEmpty()) {
+                logger.warn { "No usable channel to announce the honeypot hit in guild ${guild.idLong}" }
+                return
             }
-            // Changed: tries the next channel if sending fails.
-            for (channel in notificationChannels(guild)) {
-                try {
-                    // No pings, neither from the mention above nor from the admin's reason text.
-                    channel.sendMessage(text).setAllowedMentions(emptyList<Message.MentionType>()).await()
-                    return
-                } catch (e: Exception) {
-                    if (e is CancellationException) throw e
-                    logger.warn { "Failed to post honeypot hit to channel ${channel.idLong} of guild ${guild.idLong}: $e" }
-                }
-            }
-            logger.warn { "No usable channel to announce the honeypot hit in guild ${guild.idLong}" }
+            logMessageSender.enqueue(
+                channels,
+                LogMessages.catchZoneHit(
+                    userId = user.idLong,
+                    channelId = channelId,
+                    action = mapHoneypotToModerationAction(config.action),
+                    roleId = config.roleId,
+                    durationMinutes = config.timeoutMinutes,
+                    reason = config.reason
+                )
+            )
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             logger.warn { "Failed to announce the honeypot hit in guild ${guild.idLong}: $e" }

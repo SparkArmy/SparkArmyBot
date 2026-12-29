@@ -5,6 +5,8 @@ import de.sparkarmy.database.entity.DataDeletionRequestEntity
 import de.sparkarmy.model.LogChannelType
 import de.sparkarmy.model.honeypot.DeletionStatus
 import de.sparkarmy.service.gdpr.GdprService
+import de.sparkarmy.service.logging.LogMessageSender
+import de.sparkarmy.service.logging.LogMessages
 import de.sparkarmy.service.logging.LoggingService
 import io.github.freya022.botcommands.api.commands.annotations.Command
 import io.github.freya022.botcommands.api.commands.application.provider.GuildApplicationCommandManager
@@ -18,6 +20,7 @@ import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.coroutineScope
 import net.dv8tion.jda.api.Permission
+import net.dv8tion.jda.api.entities.channel.middleman.GuildMessageChannel
 import net.dv8tion.jda.api.requests.RestAction
 import java.time.Instant
 
@@ -35,6 +38,8 @@ class GdprCommand(
     private val service: GdprService,
     private val userCacheView: UserCacheView,
     private val loggingService: LoggingService,
+    // Added: posts the notification through the log channel's webhook.
+    private val logMessageSender: LogMessageSender,
 ) : GuildApplicationCommandProvider {
 
     override fun declareGuildApplicationCommands(manager: GuildApplicationCommandManager) {
@@ -94,14 +99,16 @@ class GdprCommand(
         userCacheView.save(event.user)
         val requestId = service.createRequest(userId, guildId, "User-initierte Löschanfrage via /gdpr delete-my-data")
 
+        // Changed: reply before notifying, creating the webhook may take longer than Discord's
+        // 3 second reply window.
+        event.replyLocalizedEphemeral(localizationContext, "gdpr.request_received").queue()
+
         // Notification must never fail the request creation.
         try {
             notifyGdprChannel(event, userId, requestId)
         } catch (e: Exception) {
             logger.warn { "GDPR notification failed for request $requestId in guild $guildId: $e" }
         }
-
-        event.replyLocalizedEphemeral(localizationContext, "gdpr.request_received").queue()
     }
 
     /**
@@ -117,40 +124,30 @@ class GdprCommand(
         val guild = event.guild
         val guildId = guild.idLong
 
-        val candidates = mutableListOf<Long>()
-        loggingService.getLogChannel(guildId, LogChannelType.GDPR)?.let { candidates.add(it) }
-        guild.systemChannel?.idLong?.let { if (it !in candidates) candidates.add(it) }
-        val firstText = guild.textChannels.firstOrNull {
-            guild.getSelfMember().getPermissions(it).contains(Permission.MESSAGE_SEND)
-        }?.idLong
-        firstText?.let { if (it !in candidates) candidates.add(it) }
+        // Changed: every channel type /logging accepts can be used, others than text channels
+        // were skipped silently.
+        val gdprChannelId = loggingService.getLogChannel(guildId, LogChannelType.GDPR)
+        val configured = gdprChannelId?.let { guild.getChannelById(GuildMessageChannel::class.java, it) }
+        val candidates = listOfNotNull(
+            configured,
+            guild.systemChannel,
+            guild.textChannels.firstOrNull { it.canTalk() }
+        ).filter { it.canTalk() }.distinctBy { it.idLong }
 
         if (candidates.isEmpty()) {
             logger.warn { "No notification channel available for GDPR request $requestId in guild $guildId" }
             return
         }
 
-        val text = buildGdprNotificationText(userId, requestId)
-        var usedChannelId: Long? = null
-
-        for (channelId in candidates) {
-            val channel = guild.getTextChannelById(channelId) ?: continue
-            try {
-                channel.sendMessage(text).await()
-                usedChannelId = channelId
-                break
-            } catch (e: Exception) {
-                logger.warn { "Failed to send GDPR notification to channel $channelId in guild $guildId: $e" }
-            }
-        }
-
+        // Changed: posted as a container through the channel's webhook. Awaited instead of queued,
+        // because the channel actually used is persisted below.
+        val usedChannelId = logMessageSender.send(candidates, LogMessages.gdprRequest(userId, requestId))?.idLong
         if (usedChannelId == null) {
             logger.warn { "Could not deliver GDPR notification for request $requestId in guild $guildId" }
             return
         }
 
         // Persist the fallback channel as the GDPR-typed channel for future requests.
-        val gdprChannelId = loggingService.getLogChannel(guildId, LogChannelType.GDPR)
         if (gdprChannelId != usedChannelId) {
             try {
                 loggingService.setLogChannel(guildId, usedChannelId, LogChannelType.GDPR)
@@ -158,22 +155,6 @@ class GdprCommand(
                 logger.warn { "Failed to persist GDPR fallback channel $usedChannelId for guild $guildId: $e" }
             }
         }
-    }
-
-    // Changed: a raw string has no escapes, so the former "\u00fc" and "\`" showed up literally in chat.
-    private fun buildGdprNotificationText(userId: Long, requestId: Long): String {
-        return """
-            **Neue DSGVO / GDPR Löschanfrage**
-            Benutzer: <@$userId> ($userId)
-            Anfrage-ID: #$requestId
-            Zeitstempel: ${Instant.now()}
-
-            Admin-Aktionen:
-            - `/gdpr list` — Übersicht ausstehender Anfragen
-            - `/gdpr approve $requestId` — annehmen
-            - `/gdpr reject $requestId` — ablehnen
-            - `/gdpr complete $requestId` — abgeschlossen
-        """.trimIndent()
     }
 
     private suspend fun <T> RestAction<T>.await(): T = coroutineScope {

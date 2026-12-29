@@ -76,8 +76,8 @@
     }
   },
   "honeypot": {
-    "create_modal_title": "Honeypot: Erstellen",
-    "edit_modal_title": "Honeypot: Bearbeiten",
+    "create_modal_title": "Catch-Zone: Erstellen",
+    "edit_modal_title": "Catch-Zone: Bearbeiten",
     "label_content": "Inhalt",
     "label_image": "Bild-URL (optional)",
     "label_reason": "Grund (optional)",
@@ -86,23 +86,23 @@
     "timeout_required": "Timeout erfordert eine Dauer in Minuten.",
     "timeout_too_long": "Timeout überschreitet das Maximum von 28 Tagen (40320 Minuten).",
     "timeout_only_for_timeout": "Timeout ist nur für die Aktion TIMEOUT gültig.",
-    "created": "Honeypot erfolgreich erstellt.",
-    "permission_denied": "Du hast keine Berechtigung, Honeypots zu verwalten.",
-    "disabled": "Honeypot-Überwachung für diesen Kanal deaktiviert.",
-    "deleted": "Honeypot-Konfiguration gelöscht.",
-    "not_configured": "Für diesen Kanal existiert keine Honeypot-Konfiguration.",
-    "list_header": "Honeypot-Konfigurationen:",
-    "list_empty": "Keine Honeypot-Kanäle konfiguriert.",
+    "created": "Catch-Zone erfolgreich erstellt.",
+    "permission_denied": "Du hast keine Berechtigung, Catch-Zones zu verwalten.",
+    "disabled": "Catch-Zone-Überwachung für diesen Kanal deaktiviert.",
+    "deleted": "Catch-Zone-Konfiguration gelöscht.",
+    "not_configured": "Für diesen Kanal existiert keine Catch-Zone-Konfiguration.",
+    "list_header": "Catch-Zone-Konfigurationen:",
+    "list_empty": "Keine Catch-Zone-Kanäle konfiguriert.",
     "list_result": "{list}",
-    "updated": "Honeypot aktualisiert. Die bereits gepostete Nachricht im Kanal wurde nicht geändert.",
-    "updated_disabled": "Honeypot aktualisiert, er ist aber weiterhin deaktiviert. Mit /honeypot create wird er wieder aktiviert.",
+    "updated": "Catch-Zone aktualisiert. Die bereits gepostete Nachricht im Kanal wurde nicht geändert.",
+    "updated_disabled": "Catch-Zone aktualisiert, sie ist aber weiterhin deaktiviert. Mit /catch-zone create wird sie wieder aktiviert.",
     "role_required": "Diese Aktion benötigt eine Rolle.",
     "role_only_for_role_actions": "Eine Rolle ist nur für Rollen-Aktionen gültig.",
     "role_not_assignable": "Diese Rolle kann ich nicht vergeben.",
     "message_too_long": "Inhalt und Bild-URL sind zusammen länger als 2000 Zeichen.",
     "reason_too_long": "Der Grund ist länger als 512 Zeichen.",
     "cannot_send": "Ich kann in diesem Kanal keine Nachrichten senden.",
-    "send_failed": "Der Honeypot ist aktiv, aber die Nachricht konnte nicht gepostet werden."
+    "send_failed": "Die Catch-Zone ist aktiv, aber die Nachricht konnte nicht gepostet werden."
   },
   "moderationlog": {
     "invalid_id": "Ungültige Log-ID.",
@@ -139,6 +139,7 @@
   "logging": {
     "permission_denied": "Du hast keine Berechtigung, Log-Kanäle zu verwalten.",
     "channel_set": "Log-Kanal gesetzt.",
+    "channel_set_no_webhook": "Log-Kanal gesetzt. Mir fehlt dort das Recht „Webhooks verwalten“, daher poste ich die Meldungen selbst statt über einen Webhook.",
     "channel_removed": "Log-Kanal entfernt.",
     "cannot_send": "Ich kann in diesem Kanal keine Nachrichten senden."
   }

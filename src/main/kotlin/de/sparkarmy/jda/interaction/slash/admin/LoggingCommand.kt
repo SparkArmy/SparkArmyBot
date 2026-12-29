@@ -4,6 +4,7 @@ import de.sparkarmy.database.entity.Guild
 import de.sparkarmy.database.table.Guilds
 import de.sparkarmy.model.GuildFeature
 import de.sparkarmy.model.LogChannelType
+import de.sparkarmy.service.logging.LogMessageSender
 import de.sparkarmy.service.logging.LoggingService
 import io.github.freya022.botcommands.api.commands.annotations.Command
 import io.github.freya022.botcommands.api.commands.application.provider.GuildApplicationCommandManager
@@ -81,7 +82,9 @@ class LoggingCommand(
         }
 
         service.setLogChannel(event.guild.idLong, channel.idLong, type)
-        event.replyLocalizedEphemeral(localizationContext, "logging.channel_set").queue()
+        // Added: point out the missing permission, the bot then posts the messages itself.
+        val key = if (LogMessageSender.canUseWebhook(channel)) "logging.channel_set" else "logging.channel_set_no_webhook"
+        event.replyLocalizedEphemeral(localizationContext, key).queue()
     }
 
     /**

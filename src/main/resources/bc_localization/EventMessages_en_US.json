@@ -76,8 +76,8 @@
     }
   },
   "honeypot": {
-    "create_modal_title": "Honeypot: Create",
-    "edit_modal_title": "Honeypot: Edit",
+    "create_modal_title": "Catch zone: Create",
+    "edit_modal_title": "Catch zone: Edit",
     "label_content": "Content",
     "label_image": "Image URL (optional)",
     "label_reason": "Reason (optional)",
@@ -86,23 +86,23 @@
     "timeout_required": "Timeout requires a duration in minutes.",
     "timeout_too_long": "Timeout exceeds the maximum of 28 days (40320 minutes).",
     "timeout_only_for_timeout": "Timeout is only valid for the TIMEOUT action.",
-    "created": "Honeypot created successfully.",
-    "permission_denied": "You do not have permission to manage honeypots.",
-    "disabled": "Honeypot monitoring disabled for this channel.",
-    "deleted": "Honeypot config deleted.",
-    "not_configured": "No honeypot config exists for this channel.",
-    "list_header": "Honeypot configurations:",
-    "list_empty": "No honeypot channels configured.",
+    "created": "Catch zone created successfully.",
+    "permission_denied": "You do not have permission to manage catch zones.",
+    "disabled": "Catch zone monitoring disabled for this channel.",
+    "deleted": "Catch zone config deleted.",
+    "not_configured": "No catch zone config exists for this channel.",
+    "list_header": "Catch zone configurations:",
+    "list_empty": "No catch zone channels configured.",
     "list_result": "{list}",
-    "updated": "Honeypot updated. The message already posted in the channel was not changed.",
-    "updated_disabled": "Honeypot updated, but it is still disabled. Use /honeypot create to activate it again.",
+    "updated": "Catch zone updated. The message already posted in the channel was not changed.",
+    "updated_disabled": "Catch zone updated, but it is still disabled. Use /catch-zone create to activate it again.",
     "role_required": "This action requires a role.",
     "role_only_for_role_actions": "A role is only valid for role actions.",
     "role_not_assignable": "I cannot assign this role.",
     "message_too_long": "Content and image URL together exceed 2000 characters.",
     "reason_too_long": "The reason exceeds 512 characters.",
     "cannot_send": "I cannot send messages in that channel.",
-    "send_failed": "The honeypot is active, but its message could not be posted."
+    "send_failed": "The catch zone is active, but its message could not be posted."
   },
   "moderationlog": {
     "invalid_id": "Invalid log ID.",
@@ -139,6 +139,7 @@
   "logging": {
     "permission_denied": "You do not have permission to manage log channels.",
     "channel_set": "Log channel set.",
+    "channel_set_no_webhook": "Log channel set. I am missing the Manage Webhooks permission there, so I will post the messages myself instead of through a webhook.",
     "channel_removed": "Log channel removed.",
     "cannot_send": "I cannot send messages in that channel."
   }

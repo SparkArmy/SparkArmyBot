@@ -5,6 +5,7 @@ import de.sparkarmy.model.GuildFeature
 import de.sparkarmy.model.LogChannelType
 import de.sparkarmy.model.honeypot.HoneypotAction
 import de.sparkarmy.service.honeypot.HoneypotService
+import de.sparkarmy.service.logging.LogMessageSender
 import de.sparkarmy.service.logging.LoggingService
 import de.sparkarmy.service.moderation.ModerationService
 import de.sparkarmy.service.persistence.PersistenceService
@@ -19,10 +20,12 @@ import net.dv8tion.jda.api.entities.Message
 import net.dv8tion.jda.api.entities.Role
 import net.dv8tion.jda.api.entities.UserSnowflake
 import net.dv8tion.jda.api.entities.channel.concrete.TextChannel
+import net.dv8tion.jda.api.entities.channel.middleman.GuildChannel
 import net.dv8tion.jda.api.entities.channel.middleman.GuildMessageChannel
 import net.dv8tion.jda.api.events.message.MessageReceivedEvent
 import net.dv8tion.jda.api.requests.restaction.AuditableRestAction
 import net.dv8tion.jda.api.requests.restaction.MessageCreateAction
+import net.dv8tion.jda.api.utils.messages.MessageCreateData
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -32,6 +35,7 @@ import java.util.EnumSet
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 
+// Changed: announcements are sent in the background, their verifications wait with a timeout.
 /** Exemptions, deletion of the message, announcement, and that only successful actions are logged. */
 class HoneypotListenerTest {
 
@@ -41,7 +45,7 @@ class HoneypotListenerTest {
     private val moderation = ModerationService(db)
     private val logging = LoggingService(db)
     private val listener =
-        HoneypotListener(service, moderation, PersistenceService(db), logging)
+        HoneypotListener(service, moderation, PersistenceService(db), logging, LogMessageSender())
 
     /** Guild 1 with the honeypot feature and a honeypot in channel 10. */
     private suspend fun honeypot(
@@ -82,7 +86,10 @@ class HoneypotListenerTest {
         }
         every { idLong } returns id
         every { canTalk() } returns true
-        every { sendMessage(any<CharSequence>()) } returns create
+        // Changed: announcements are containers; without the webhook permission the bot posts them.
+        every { guild.idLong } returns 1L
+        every { guild.selfMember.hasPermission(any<GuildChannel>(), Permission.MANAGE_WEBHOOKS) } returns false
+        every { sendMessage(any<MessageCreateData>()) } returns create
     }
 
     private fun done() = banAction(CompletableFuture.completedFuture(null))
@@ -186,10 +193,10 @@ class HoneypotListenerTest {
         verify(exactly = 1) { delete.submit(true) }
         verify(exactly = 1) { action.submit(true) }
         assertEquals(1, logged())
-        verify(exactly = 1) { first.sendMessage(any<CharSequence>()) }
+        verify(timeout = 5000, exactly = 1) { first.sendMessage(any<MessageCreateData>()) }
         // The honeypot itself is skipped although it is the first text channel.
-        verify(exactly = 0) { honeypotChannel.sendMessage(any<CharSequence>()) }
-        verify(exactly = 0) { second.sendMessage(any<CharSequence>()) }
+        verify(exactly = 0) { honeypotChannel.sendMessage(any<MessageCreateData>()) }
+        verify(exactly = 0) { second.sendMessage(any<MessageCreateData>()) }
     }
 
     @Test
@@ -230,7 +237,7 @@ class HoneypotListenerTest {
         listener.onMessageCreate(event(done(), delete = delete, system = system))
 
         verify(exactly = 0) { delete.submit(true) }
-        verify(exactly = 1) { system.sendMessage(any<CharSequence>()) }
+        verify(timeout = 5000, exactly = 1) { system.sendMessage(any<MessageCreateData>()) }
         assertEquals(1, logged())
     }
 
@@ -250,8 +257,8 @@ class HoneypotListenerTest {
             preferredGuild.getChannelById(GuildMessageChannel::class.java, 20L)
         } returns configured
         listener.onMessageCreate(preferred)
-        verify(exactly = 1) { configured.sendMessage(any<CharSequence>()) }
-        verify(exactly = 0) { system.sendMessage(any<CharSequence>()) }
+        verify(timeout = 5000, exactly = 1) { configured.sendMessage(any<MessageCreateData>()) }
+        verify(exactly = 0) { system.sendMessage(any<MessageCreateData>()) }
 
         val failing = event(done(), system = system)
         val failingGuild = failing.guild
@@ -261,7 +268,7 @@ class HoneypotListenerTest {
             failingGuild.getChannelById(GuildMessageChannel::class.java, 20L)
         } returns broken
         listener.onMessageCreate(failing)
-        verify(exactly = 1) { broken.sendMessage(any<CharSequence>()) }
-        verify(exactly = 1) { system.sendMessage(any<CharSequence>()) }
+        verify(timeout = 5000, exactly = 1) { broken.sendMessage(any<MessageCreateData>()) }
+        verify(timeout = 5000, exactly = 1) { system.sendMessage(any<MessageCreateData>()) }
     }
 }

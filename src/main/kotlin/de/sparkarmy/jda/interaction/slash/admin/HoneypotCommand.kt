@@ -38,7 +38,9 @@ import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 private val logger = KotlinLogging.logger {}
 
 /**
- * Command: /honeypot
+ * Command: /catch-zone
+ *
+ * Changed: renamed from /honeypot. Users only see "catch zone", the code keeps the name honeypot.
  *
  * Manages honeypot channels. Channel, action, role and timeout are typed slash options;
  * message text, image URL, reason and exempt team roles are entered in a modal.
@@ -67,7 +69,8 @@ class HoneypotCommand(
         // Only register the command if the guild has the HONEYPOT feature enabled
         if (guildEntity?.guildFeatures?.contains(GuildFeature.HONEYPOT) != true) return
 
-        manager.ofSubcommands("honeypot") {
+        // Changed: renamed from "honeypot".
+        manager.ofSubcommands("catch-zone") {
             userPermissions += Permission.ADMINISTRATOR
             subcommand("create", ::create) {
                 configOptions()
@@ -90,7 +93,8 @@ class HoneypotCommand(
     }
 
     private fun SlashSubcommandBuilder.channelOption() {
-        option("channel") { description = "Honeypot channel" }
+        // Changed: public name of the feature.
+        option("channel") { description = "Catch zone channel" }
     }
 
     // Changed: channel, action, role and timeout moved from the modal (7 fields, Discord allows 5)

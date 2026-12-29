@@ -1,0 +1,206 @@
+package de.sparkarmy.service.logging
+
+import de.sparkarmy.coroutines.newCoroutineScope
+import dev.freya02.botcommands.jda.ktx.coroutines.await
+import io.github.freya022.botcommands.api.core.service.annotations.BService
+import io.github.oshai.kotlinlogging.KotlinLogging
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import net.dv8tion.jda.api.Permission
+import net.dv8tion.jda.api.entities.Message
+import net.dv8tion.jda.api.entities.Webhook
+import net.dv8tion.jda.api.entities.channel.attribute.IWebhookContainer
+import net.dv8tion.jda.api.entities.channel.concrete.ThreadChannel
+import net.dv8tion.jda.api.entities.channel.middleman.GuildMessageChannel
+import net.dv8tion.jda.api.exceptions.ErrorResponseException
+import net.dv8tion.jda.api.requests.ErrorResponse
+import net.dv8tion.jda.api.utils.messages.MessageCreateData
+import java.time.Duration
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
+
+private val logger = KotlinLogging.logger {}
+
+/**
+ * The only way to write into log channels.
+ *
+ * Posts through a webhook owned by the bot, which is looked up or created on first use and then
+ * kept in memory; its token is a secret and therefore not stored in the database. If no webhook
+ * can be used, the bot posts the same message itself. Never pings anyone.
+ */
+@BService
+class LogMessageSender {
+
+    private class Job(val channels: List<GuildMessageChannel>, val message: MessageCreateData)
+
+    /** Messages waiting for one channel, sent one after another by a single worker. */
+    private class Queue {
+        val jobs = Channel<Job>(Channel.UNLIMITED)
+        val pending = AtomicInteger()
+        val dropped = AtomicInteger()
+    }
+
+    private val scope = newCoroutineScope<LogMessageSender>()
+
+    // All maps are keyed by channel id and therefore bounded by the number of log channels.
+    private val queues = ConcurrentHashMap<Long, Queue>()
+    private val webhooks = ConcurrentHashMap<Long, Webhook>()
+    private val webhookMutexes = ConcurrentHashMap<Long, Mutex>()
+
+    /** Channels whose webhook could not be created (e.g. limit reached), with the time to retry. */
+    private val webhookRetryAt = ConcurrentHashMap<Long, Long>()
+
+    /** Channels already reported for the missing permission, so a raid does not flood the console. */
+    private val permissionWarned = ConcurrentHashMap.newKeySet<Long>()
+
+    /**
+     * Sends [message] in the background to the first of [channels] which accepts it.
+     *
+     * Returns at once, so logging cannot hold up moderation actions or run into the listener
+     * timeout. At most [MAX_PENDING] messages wait per channel; further ones are dropped, and
+     * their number is posted once the queue is empty.
+     */
+    fun enqueue(channels: List<GuildMessageChannel>, message: MessageCreateData) {
+        val first = channels.firstOrNull() ?: return
+        val queue = queues.computeIfAbsent(first.idLong) { startQueue() }
+
+        if (queue.pending.incrementAndGet() > MAX_PENDING) {
+            queue.pending.decrementAndGet()
+            queue.dropped.incrementAndGet()
+            return
+        }
+        queue.jobs.trySend(Job(channels, message))
+    }
+
+    private fun startQueue(): Queue {
+        val queue = Queue()
+        scope.launch {
+            for (job in queue.jobs) {
+                try {
+                    send(job.channels, job.message)
+                    // Reported only after the rush, otherwise every second message would be a notice.
+                    if (queue.pending.get() == 1) {
+                        val dropped = queue.dropped.getAndSet(0)
+                        if (dropped > 0) {
+                            logger.warn { "Dropped $dropped log messages for channel ${job.channels.first().idLong}" }
+                            send(job.channels, LogMessages.dropped(dropped))
+                        }
+                    }
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                    // The worker must survive, it is never restarted.
+                    logger.error(e) { "Failed to process a log message" }
+                } finally {
+                    queue.pending.decrementAndGet()
+                }
+            }
+        }
+        return queue
+    }
+
+    /**
+     * Sends [message] to the first of [channels] which accepts it and returns that channel,
+     * or null if none did. Failures are logged, not thrown.
+     */
+    suspend fun send(channels: List<GuildMessageChannel>, message: MessageCreateData): GuildMessageChannel? {
+        for (channel in channels) {
+            try {
+                if (!sendByWebhook(channel, message)) {
+                    channel.sendMessage(message).setAllowedMentions(emptyList<Message.MentionType>()).await()
+                }
+                return channel
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                logger.warn { "Failed to post a log message to channel ${channel.idLong}: $e" }
+            }
+        }
+        logger.warn { "Log message could not be delivered to any of the channels ${channels.map { it.idLong }}" }
+        return null
+    }
+
+    /** Returns false if the message was not sent and the bot has to send it itself. */
+    private suspend fun sendByWebhook(channel: GuildMessageChannel, message: MessageCreateData): Boolean {
+        val container = webhookContainer(channel) ?: return false
+
+        // A webhook deleted in Discord is only noticed when sending, so replace it once.
+        repeat(2) {
+            val webhook = webhookOf(container) ?: return false
+            try {
+                val action = webhook.sendMessage(message)
+                    .setAllowedMentions(emptyList<Message.MentionType>())
+                    // Set per message, so a new avatar of the bot is picked up.
+                    .setAvatarUrl(container.jda.selfUser.effectiveAvatarUrl)
+                // The webhook belongs to the parent channel, the thread is only its target.
+                if (channel is ThreadChannel) action.setThreadId(channel.idLong)
+                action.await()
+                return true
+            } catch (e: ErrorResponseException) {
+                if (e.errorResponse != ErrorResponse.UNKNOWN_WEBHOOK &&
+                    e.errorResponse != ErrorResponse.INVALID_WEBHOOK_TOKEN
+                ) {
+                    logger.warn { "Webhook of channel ${container.idLong} failed, the bot posts itself: $e" }
+                    return false
+                }
+                // Only this instance, another coroutine may have replaced it already.
+                webhooks.remove(container.idLong, webhook)
+            }
+        }
+        return false
+    }
+
+    /** The bot's own webhook of [container], or null if there is none and none can be created. */
+    private suspend fun webhookOf(container: IWebhookContainer): Webhook? {
+        val id = container.idLong
+        webhooks[id]?.let { return it }
+
+        if (!mayManageWebhooks(container)) {
+            if (permissionWarned.add(id)) {
+                logger.warn { "Missing MANAGE_WEBHOOKS in channel $id of guild ${container.guild.idLong}, the bot posts log messages itself" }
+            }
+            return null
+        }
+        permissionWarned.remove(id)
+
+        // One coroutine at a time, otherwise a raid would create several webhooks.
+        return webhookMutexes.computeIfAbsent(id) { Mutex() }.withLock {
+            webhooks[id]?.let { return@withLock it }
+            if ((webhookRetryAt[id] ?: 0L) > System.currentTimeMillis()) return@withLock null
+
+            try {
+                val selfId = container.jda.selfUser.idLong
+                val webhook = container.retrieveWebhooks().await()
+                    // The token is missing on webhooks the bot cannot post with.
+                    .firstOrNull { it.token != null && it.ownerAsUser?.idLong == selfId }
+                    ?: container.createWebhook(WEBHOOK_NAME).await()
+                webhookRetryAt.remove(id)
+                webhooks[id] = webhook
+                webhook
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                webhookRetryAt[id] = System.currentTimeMillis() + RETRY_DELAY.toMillis()
+                logger.warn { "No webhook available in channel $id of guild ${container.guild.idLong}, the bot posts log messages itself: $e" }
+                null
+            }
+        }
+    }
+
+    companion object {
+        internal const val WEBHOOK_NAME = "Spark Army Logs"
+        internal const val MAX_PENDING = 100
+        private val RETRY_DELAY = Duration.ofMinutes(10)
+
+        /** Threads have no webhooks of their own, their parent channel's are used. */
+        private fun webhookContainer(channel: GuildMessageChannel): IWebhookContainer? =
+            (if (channel is ThreadChannel) channel.parentChannel else channel) as? IWebhookContainer
+
+        private fun mayManageWebhooks(container: IWebhookContainer): Boolean =
+            container.guild.selfMember.hasPermission(container, Permission.MANAGE_WEBHOOKS)
+
+        /** Whether log messages in [channel] can be posted through a webhook. */
+        fun canUseWebhook(channel: GuildMessageChannel): Boolean =
+            webhookContainer(channel)?.let { mayManageWebhooks(it) } == true
+    }
+}

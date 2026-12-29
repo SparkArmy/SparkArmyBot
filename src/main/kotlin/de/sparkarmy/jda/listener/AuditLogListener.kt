@@ -1,32 +1,49 @@
 package de.sparkarmy.jda.listener
 
+import de.sparkarmy.model.LogChannelType
 import de.sparkarmy.model.honeypot.LogSource
 import de.sparkarmy.model.honeypot.ModerationAction
+import de.sparkarmy.service.logging.LogMessageSender
+import de.sparkarmy.service.logging.LogMessages
+import de.sparkarmy.service.logging.LoggingService
 import de.sparkarmy.service.moderation.ModerationService
 import de.sparkarmy.service.persistence.PersistenceService
+import dev.freya02.botcommands.jda.ktx.coroutines.await
 import io.github.freya022.botcommands.api.core.annotations.BEventListener
 import io.github.freya022.botcommands.api.core.annotations.BEventListener.RunMode
 import io.github.freya022.botcommands.api.core.annotations.Handler
 import io.github.freya022.botcommands.api.core.service.annotations.BService
 import io.github.oshai.kotlinlogging.KotlinLogging
+import kotlinx.coroutines.CancellationException
+import net.dv8tion.jda.api.JDA
 import net.dv8tion.jda.api.audit.ActionType
 import net.dv8tion.jda.api.audit.AuditLogEntry
 import net.dv8tion.jda.api.audit.AuditLogKey
+import net.dv8tion.jda.api.entities.channel.middleman.GuildMessageChannel
 import net.dv8tion.jda.api.events.guild.GuildAuditLogEntryCreateEvent
 import java.time.Duration
 import java.time.OffsetDateTime
+import java.util.concurrent.ConcurrentHashMap
 
 private val logger = KotlinLogging.logger {}
 
 /**
- * Records moderation actions performed manually (or by other bots) from Discord's audit log.
+ * Records moderation actions performed manually (or by other bots) from Discord's audit log
+ * and posts them to the guild's MODERATION log channel.
  */
 @Handler
 @BService
 class AuditLogListener(
     private val moderationService: ModerationService,
-    private val persistenceService: PersistenceService
+    private val persistenceService: PersistenceService,
+    // Added: both are needed to post the actions to the MODERATION log channel.
+    private val loggingService: LoggingService,
+    private val logMessageSender: LogMessageSender
 ) {
+
+    // Added: whether an executor is a bot, which never changes. Bounded by the people and bots
+    // who change roles, and saves a request per role change of a busy bot.
+    private val botExecutors = ConcurrentHashMap<Long, Boolean>()
 
     /** One moderation log row derived from an audit log entry. */
     internal data class DerivedAction(
@@ -75,6 +92,67 @@ class AuditLogListener(
                 "Audit-Log entry captured: ${derived.action} for target user $targetUserId " +
                         "by executor ${executorUserId ?: "unknown"} in guild $guildId"
             }
+        }
+
+        // Added: after saving, so a failed announcement cannot cost a log entry.
+        postToModerationChannel(event, executorUserId, targetUserId, actions)
+    }
+
+    /**
+     * Added: posts one message per audit log entry to the MODERATION log channel.
+     *
+     * Unlike honeypot hits there is no fallback channel: without a configured one, every manual
+     * action would show up in a public channel. Role changes made by bots are left out, as
+     * e.g. level roles would flood the channel.
+     */
+    private suspend fun postToModerationChannel(
+        event: GuildAuditLogEntryCreateEvent,
+        executorUserId: Long?,
+        targetUserId: Long,
+        actions: List<DerivedAction>
+    ) {
+        try {
+            val guild = event.guild
+            val channel = loggingService.getLogChannel(guild.idLong, LogChannelType.MODERATION)
+                ?.let { guild.getChannelById(GuildMessageChannel::class.java, it) }
+                ?.takeIf { it.canTalk() }
+                ?: return
+
+            val isRoleChange = event.entry.type == ActionType.MEMBER_ROLE_UPDATE
+            // Without an executor Discord changed the roles itself, that is no manual action either.
+            if (isRoleChange && (executorUserId == null || isBot(event.jda, executorUserId))) return
+
+            logMessageSender.enqueue(
+                listOf(channel),
+                LogMessages.moderationAction(
+                    action = if (isRoleChange) null else actions.first().action,
+                    targetUserId = targetUserId,
+                    executorUserId = executorUserId,
+                    addedRoleIds = roleIds(actions, ModerationAction.ROLE_ADD),
+                    removedRoleIds = roleIds(actions, ModerationAction.ROLE_REMOVE),
+                    durationMinutes = actions.first().durationMinutes,
+                    reason = event.entry.reason,
+                    executedAt = event.entry.timeCreated
+                )
+            )
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            logger.warn { "Failed to announce an audit log entry in guild ${event.guild.idLong}: $e" }
+        }
+    }
+
+    private fun roleIds(actions: List<DerivedAction>, action: ModerationAction): List<Long> =
+        actions.filter { it.action == action }.mapNotNull { it.roleId }
+
+    /** Added: an executor who cannot be looked up counts as human, better one message too many. */
+    private suspend fun isBot(jda: JDA, userId: Long): Boolean {
+        botExecutors[userId]?.let { return it }
+        return try {
+            jda.retrieveUserById(userId).await().isBot.also { botExecutors[userId] = it }
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            logger.warn { "Failed to look up audit log executor $userId: $e" }
+            false
         }
     }
 

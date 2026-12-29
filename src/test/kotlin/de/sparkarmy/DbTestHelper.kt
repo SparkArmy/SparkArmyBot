@@ -51,7 +51,23 @@ fun testDb(): DBContext {
                     ml_executed_at BIGINT NOT NULL,
                     ml_reverted_by BIGINT,
                     ml_reverted_at BIGINT,
-                    ml_revert_reason VARCHAR(512)
+                    ml_revert_reason VARCHAR(512),
+                    -- Added: punishments as in V0.4.0.0.
+                    ml_expires_at BIGINT,
+                    ml_ended_at BIGINT,
+                    ml_channel_id BIGINT,
+                    ml_appealed_at BIGINT
+                )
+            """.trimIndent())
+            // Added: settings of /punishment as in V0.4.0.0.
+            stmt.execute("""
+                CREATE TABLE IF NOT EXISTS table_punishment_config (
+                    pk_fk_puc_guild_id BIGINT PRIMARY KEY,
+                    puc_warn_role_id BIGINT,
+                    puc_mute_role_id BIGINT,
+                    puc_appeal_channel_id BIGINT,
+                    -- Added: as in V0.4.1.0.
+                    puc_appeal_link VARCHAR(512)
                 )
             """.trimIndent())
             stmt.execute("""

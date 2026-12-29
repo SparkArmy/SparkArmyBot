@@ -2,6 +2,7 @@ package de.sparkarmy.jda.interaction.resolver
 
 import de.sparkarmy.model.LogChannelType
 import de.sparkarmy.model.honeypot.HoneypotAction
+import de.sparkarmy.model.honeypot.ModerationAction
 import io.github.freya022.botcommands.api.core.service.annotations.BService
 import io.github.freya022.botcommands.api.core.service.annotations.Resolver
 import io.github.freya022.botcommands.api.parameters.enumResolver
@@ -15,6 +16,14 @@ object EnumResolvers {
     fun honeypotActionResolver() = enumResolver<HoneypotAction>(
         *HoneypotAction.entries.filter { it != HoneypotAction.UNBAN }.toTypedArray()
     )
+
+    /** Added: actions `/punishment forgive` can take back. */
+    @Resolver
+    fun moderationActionResolver() = enumResolver<ModerationAction>(
+        *ModerationAction.entries
+            .filter { it != ModerationAction.UNBAN && it != ModerationAction.LOG_ONLY }
+            .toTypedArray()
+    ) { nameFunction { it.choiceName } }
 
     /** Log channel types for `/logging`. */
     @Resolver

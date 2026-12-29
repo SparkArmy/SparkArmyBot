@@ -32,4 +32,9 @@ object ModerationLogs : IdTable<Long>("table_moderation_log") {
     val revertedBy      = long("ml_reverted_by").nullable()
     val revertedAt      = long("ml_reverted_at").nullable()
     val revertReason    = varchar("ml_revert_reason", 512).nullable()
+    // Added: punishments, see V0.4.0.0.
+    val expiresAt       = long("ml_expires_at").nullable()
+    val endedAt         = long("ml_ended_at").nullable()
+    val channelId       = long("ml_channel_id").nullable()
+    val appealedAt      = long("ml_appealed_at").nullable()
 }

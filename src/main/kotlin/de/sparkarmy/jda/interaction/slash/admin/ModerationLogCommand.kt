@@ -3,9 +3,7 @@ package de.sparkarmy.jda.interaction.slash.admin
 import de.sparkarmy.database.entity.Guild
 import de.sparkarmy.database.table.Guilds
 import de.sparkarmy.model.GuildFeature
-import de.sparkarmy.model.honeypot.ModerationAction
 import de.sparkarmy.service.moderation.ModerationService
-import dev.freya02.botcommands.jda.ktx.coroutines.await
 import io.github.freya022.botcommands.api.commands.annotations.Command
 import io.github.freya022.botcommands.api.commands.application.provider.GuildApplicationCommandManager
 import io.github.freya022.botcommands.api.commands.application.provider.GuildApplicationCommandProvider
@@ -15,8 +13,6 @@ import io.github.freya022.botcommands.api.localization.annotations.LocalizationB
 import io.github.freya022.botcommands.api.localization.context.AppLocalizationContext
 import io.github.freya022.botcommands.api.localization.context.replyLocalizedEphemeral
 import net.dv8tion.jda.api.Permission
-import net.dv8tion.jda.api.entities.Role
-import net.dv8tion.jda.api.entities.UserSnowflake
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 
@@ -35,10 +31,6 @@ class ModerationLogCommand(private val service: ModerationService) : GuildApplic
 
         manager.ofSubcommands("moderation-log") {
             userPermissions += Permission.ADMINISTRATOR
-            subcommand("undo", ::undo) {
-                option("logId") { }
-                customOption("localizationContext")
-            }
             subcommand("list", ::list) {
                 option("limit") { }
                 option("filter") { }
@@ -47,88 +39,9 @@ class ModerationLogCommand(private val service: ModerationService) : GuildApplic
         }
     }
 
-    // Changed in undo and list: the context parameter was named "ctx", which does not match
+    // Changed: the context parameter was named "ctx", which does not match
     // customOption("localizationContext") and made the command declaration fail.
-    suspend fun undo(
-        event: GuildSlashEvent,
-        logId: String,
-        @LocalizationBundle("EventMessages") localizationContext: AppLocalizationContext
-    ) {
-        val id = logId.toLongOrNull() ?: run {
-            event.replyLocalizedEphemeral(localizationContext, "moderationlog.invalid_id").queue()
-            return
-        }
-
-        val row = service.findNotRevertedById(id, event.guild.idLong)
-        if (row == null) {
-            event.replyLocalizedEphemeral(localizationContext, "moderationlog.not_found_or_reverted").queue()
-            return
-        }
-
-        val guild = event.guild
-        val targetUserId = row.targetUserId
-        val targetSnowflake = UserSnowflake.fromId(targetUserId)
-        val targetMember = guild.getMember(targetSnowflake)
-            ?: try {
-                guild.retrieveMember(targetSnowflake).await()
-            } catch (e: Exception) {
-                null
-            }
-
-        val action = service.ordinalToAction(row.logActionType)
-        val roleId = row.roleId
-
-        val success = try {
-            when (action) {
-                ModerationAction.BAN -> {
-                    guild.unban(targetSnowflake).await()
-                    true
-                }
-                ModerationAction.TIMEOUT -> {
-                    if (targetMember != null) {
-                        targetMember.removeTimeout().await()
-                        true
-                    } else false
-                }
-                ModerationAction.KICK -> {
-                    // A kick cannot be reversed through the Discord API; mark the log reverted instead.
-                    true
-                }
-                ModerationAction.ROLE_ADD,
-                ModerationAction.HONEYPOT_ROLE,
-                ModerationAction.SPY_ROLE,
-                ModerationAction.UNDERCOVER_ROLE -> {
-                    roleId?.let { rid ->
-                        val role = guild.getRoleById(rid)
-                        if (targetMember != null && role != null) {
-                            guild.removeRoleFromMember(targetMember, role).await()
-                            true
-                        } else false
-                    } ?: false
-                }
-                ModerationAction.ROLE_REMOVE -> {
-                    roleId?.let { rid ->
-                        val role = guild.getRoleById(rid)
-                        if (targetMember != null && role != null) {
-                            guild.addRoleToMember(targetMember, role).await()
-                            true
-                        } else false
-                    } ?: false
-                }
-                else -> false
-            }
-        } catch (e: Exception) {
-            false
-        }
-
-        if (success) {
-            service.markReverted(id, event.user.idLong, "Reverted via /moderation-log undo")
-            event.replyLocalizedEphemeral(localizationContext, "moderationlog.reverted").queue()
-        } else {
-            event.replyLocalizedEphemeral(localizationContext, "moderationlog.revert_failed").queue()
-        }
-    }
-
+    // Changed: undo was removed, /punishment forgive takes back all actions listed here.
     suspend fun list(
         event: GuildSlashEvent,
         @LocalizationBundle("EventMessages") localizationContext: AppLocalizationContext,
@@ -145,7 +58,12 @@ class ModerationLogCommand(private val service: ModerationService) : GuildApplic
         val lines = logs.map { row ->
             val action = service.ordinalToAction(row.logActionType)
             val executed = java.time.Instant.ofEpochMilli(row.executedAt).toString()
-            val status = if (row.revertedAt != null) "REVERTED" else "ACTIVE"
+            // Added: punishments which expired or were lifted by hand.
+            val status = when {
+                row.revertedAt != null -> "REVERTED"
+                row.endedAt != null -> "ENDED"
+                else -> "ACTIVE"
+            }
             "#${row.id.value} $action target=${row.targetUserId} $executed [$status]"
         }
 

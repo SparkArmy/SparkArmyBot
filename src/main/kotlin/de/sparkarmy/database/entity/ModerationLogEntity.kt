@@ -22,4 +22,9 @@ class ModerationLogEntity(id: EntityID<Long>) : LongEntity(id) {
     var revertedBy by ModerationLogs.revertedBy
     var revertedAt by ModerationLogs.revertedAt
     var revertReason by ModerationLogs.revertReason
+    // Added: punishments.
+    var expiresAt by ModerationLogs.expiresAt
+    var endedAt by ModerationLogs.endedAt
+    var channelId by ModerationLogs.channelId
+    var appealedAt by ModerationLogs.appealedAt
 }

@@ -7,6 +7,7 @@ import de.sparkarmy.service.logging.LogMessageSender
 import de.sparkarmy.service.logging.LoggingService
 import de.sparkarmy.service.moderation.ModerationService
 import de.sparkarmy.service.persistence.PersistenceService
+import de.sparkarmy.service.punishment.PunishmentService
 import de.sparkarmy.testDb
 import io.mockk.every
 import io.mockk.mockk
@@ -92,7 +93,9 @@ class AuditLogListenerTest {
     private val db = testDb()
     private val logging = LoggingService(db)
     private val moderation = ModerationService(db)
-    private val listener = AuditLogListener(moderation, PersistenceService(db), logging, LogMessageSender())
+    private val punishments = PunishmentService(db)
+    private val listener =
+        AuditLogListener(moderation, PersistenceService(db), logging, LogMessageSender(), punishments)
 
     private suspend fun logged() = moderation.listLogs(1L, 50, includeReverted = true).size
 
@@ -172,6 +175,39 @@ class AuditLogListenerTest {
 
         assertEquals(1, logged())
         verify(exactly = 0) { channel.sendMessage(any<MessageCreateData>()) }
+    }
+
+    /** Added: a punishment of the user in [event]. */
+    private suspend fun punish(action: ModerationAction, roleId: Long? = null) = punishments.create(
+        PunishmentService.NewPunishment(1L, 40L, 30L, action, "reason", 60, roleId)
+    ).id.value
+
+    private suspend fun ended(id: Long) = punishments.find(id, 1L)!!.endedAt != null
+
+    @Test
+    fun `lifting a punishment by hand ends it`() = runBlocking<Unit> {
+        val tempban = punish(ModerationAction.TEMPBAN)
+        val timeout = punish(ModerationAction.TIMEOUT)
+        val mute = punish(ModerationAction.MUTE, roleId = 3)
+        val otherMute = punish(ModerationAction.MUTE, roleId = 4)
+
+        listener.onAuditLogEntryCreate(event(entry(ActionType.UNBAN), textChannel()))
+        assertEquals(listOf(true, false), listOf(ended(tempban), ended(timeout)))
+
+        val removed = entry(ActionType.MEMBER_UPDATE, AuditLogKey.MEMBER_TIME_OUT to null)
+        listener.onAuditLogEntryCreate(event(removed, textChannel()))
+        listener.onAuditLogEntryCreate(event(roleChange(), textChannel()))
+        assertEquals(listOf(true, true, false), listOf(ended(timeout), ended(mute), ended(otherMute)))
+    }
+
+    @Test
+    fun `a manual ban replaces the tempban and stays in force`() = runBlocking<Unit> {
+        val tempban = punish(ModerationAction.TEMPBAN)
+
+        listener.onAuditLogEntryCreate(event(entry(ActionType.BAN), textChannel()))
+
+        assertEquals(true, ended(tempban))
+        assertEquals(1, punishments.findActive(1L, 40L, PunishmentService.BANS).size)
     }
 
     @Test

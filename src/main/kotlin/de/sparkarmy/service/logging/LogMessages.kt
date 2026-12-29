@@ -3,6 +3,7 @@ package de.sparkarmy.service.logging
 import de.sparkarmy.model.honeypot.ModerationAction
 import dev.freya02.botcommands.jda.ktx.messages.MessageCreate
 import net.dv8tion.jda.api.components.actionrow.ActionRowChildComponent
+import net.dv8tion.jda.api.components.buttons.Button
 import net.dv8tion.jda.api.utils.TimeFormat
 import net.dv8tion.jda.api.utils.messages.MessageCreateData
 import java.awt.Color
@@ -118,6 +119,83 @@ object LogMessages {
         "Zeit" to time(Instant.now())
     )
 
+    /** Added: what happened to a punishment. */
+    enum class PunishmentEvent(internal val title: String, internal val color: Color) {
+        ISSUED("Strafe erteilt", ORANGE),
+        FORGIVEN("Strafe zurückgenommen", GREEN),
+        DELETED("Strafe gelöscht", GREY),
+        EXPIRED("Strafe abgelaufen", GREY)
+    }
+
+    /** Added: a punishment by the bot. [moderatorId] is null if the bot acted on its own. */
+    fun punishment(
+        event: PunishmentEvent,
+        punishmentId: Long,
+        action: ModerationAction,
+        targetUserId: Long,
+        moderatorId: Long?,
+        durationMinutes: Long?,
+        channelId: Long?,
+        reason: String?
+    ): MessageCreateData = message(
+        event.title, event.color,
+        "ID" to "#$punishmentId",
+        "Typ" to label(action),
+        "Benutzer" to user(targetUserId),
+        "Ausgeführt von" to (moderatorId?.let(::user) ?: "Automatisch"),
+        "Dauer" to durationMinutes?.let(::duration),
+        "Kanal" to channelId?.let { "<#$it>" },
+        "Grund" to reason?.let(::userText),
+        "Zeit" to time(Instant.now())
+    )
+
+    /** Added: DM to a punished user, with a button to appeal if the server accepts appeals. */
+    fun punishmentDm(
+        guildName: String,
+        punishmentId: Long,
+        action: ModerationAction,
+        executedAt: Long,
+        durationMinutes: Long?,
+        expiresAt: Long?,
+        reason: String,
+        appealButton: ActionRowChildComponent?
+    ): MessageCreateData = message(
+        "Du hast eine Strafe erhalten", ORANGE,
+        "Server" to userText(guildName),
+        "Strafe" to "${label(action)} (#$punishmentId)",
+        "Zeit" to time(Instant.ofEpochMilli(executedAt)),
+        "Dauer" to durationMinutes?.let(::duration),
+        "Endet" to expiresAt?.let { time(Instant.ofEpochMilli(it)) },
+        "Grund" to userText(reason),
+        // Changed: behind a link the bot does not know which punishment is meant.
+        footer = when {
+            appealButton == null -> null
+            (appealButton as? Button)?.url != null ->
+                "Wenn du die Strafe für falsch hältst, kannst du über den Link Einspruch einlegen. " +
+                    "Gib dabei die Nummer #$punishmentId an."
+            else -> "Wenn du die Strafe für falsch hältst, kannst du einmal Einspruch einlegen."
+        },
+        buttons = listOfNotNull(appealButton)
+    )
+
+    /** Added: a punished user appealed. */
+    fun appeal(
+        punishmentId: Long,
+        userId: Long,
+        action: ModerationAction,
+        executedAt: Long,
+        reason: String?,
+        text: String
+    ): MessageCreateData = message(
+        "Einspruch gegen eine Strafe", BLUE,
+        "Benutzer" to user(userId),
+        "Strafe" to "${label(action)} (#$punishmentId)",
+        "Erteilt" to time(Instant.ofEpochMilli(executedAt)),
+        "Grund der Strafe" to reason?.let(::userText),
+        "Einspruch" to userText(text),
+        footer = "-# Zurücknehmen: `/punishment forgive` mit der Benutzer-ID $userId"
+    )
+
     /** [count] messages were not posted because too many arrived at once. */
     fun dropped(count: Int): MessageCreateData = message(
         "Log-Meldungen ausgelassen", GREY,
@@ -181,5 +259,9 @@ object LogMessages {
         ModerationAction.SPY_ROLE -> "Spy-Rolle vergeben"
         ModerationAction.UNDERCOVER_ROLE -> "Undercover-Rolle vergeben"
         ModerationAction.LOG_ONLY -> "Nur protokolliert"
+        // Added: /punishment.
+        ModerationAction.WARN -> "Verwarnung"
+        ModerationAction.MUTE -> "Mute"
+        ModerationAction.TEMPBAN -> "Tempban"
     }
 }

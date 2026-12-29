@@ -120,8 +120,8 @@ class GdprService(private val dbContext: DBContext) {
      *
      * - table_user: username -> "[GELÖSCHT]", displayname/avatar/banner -> null (always global)
      * - table_member: rows for the user deleted (guild-scoped when guildId is provided)
-     * - table_moderation_log (guild-scoped when guildId is provided): reason -> "[GELÖSCHT DSGVO]" where
-     *   the user is the target; executor/reverted-by -> null where it is the user
+     * - table_moderation_log (guild-scoped when guildId is provided): reason and revert reason ->
+     *   "[GELÖSCHT DSGVO]" where the user is the target; executor/reverted-by -> null where it is the user
      * - table_data_deletion_request: retained as audit proof
      */
     suspend fun eraseUserData(userId: Long, guildId: Long?) = dbContext.doTransaction {
@@ -147,7 +147,11 @@ class GdprService(private val dbContext: DBContext) {
                 (ModerationLogs.revertedBy eq userId)
             if (guildId == null) concernsUser else concernsUser and (ModerationLogs.guildId eq guildId)
         }.forEach {
-            if (it.targetUserId == userId) it.reason = "[GELÖSCHT DSGVO]"
+            if (it.targetUserId == userId) {
+                it.reason = "[GELÖSCHT DSGVO]"
+                // Added: free text since /punishment forgive, before it was always the same.
+                if (it.revertReason != null) it.revertReason = "[GELÖSCHT DSGVO]"
+            }
             if (it.executorUserId == userId) it.executorUserId = null
             if (it.revertedBy == userId) it.revertedBy = null
         }

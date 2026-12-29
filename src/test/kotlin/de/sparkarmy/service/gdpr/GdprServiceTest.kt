@@ -246,6 +246,8 @@ class GdprServiceTest {
                 this.logSource = 0
                 this.logActionType = 1
                 this.reason = "original reason"
+                // Added: free text about the user as well.
+                this.revertReason = "original revert reason"
                 this.executedAt = Instant.now().toEpochMilli()
             }
         }
@@ -254,6 +256,7 @@ class GdprServiceTest {
 
         val logs = db.doTransaction { ModerationLogEntity.find { ModerationLogs.targetUserId eq userId }.toList() }
         assertEquals(1, logs.size)
+        assertEquals("[GELÖSCHT DSGVO]", logs.first().revertReason)
         assertEquals("[GELÖSCHT DSGVO]", logs.first().reason)
         assertNull(logs.first().executorUserId)
     }

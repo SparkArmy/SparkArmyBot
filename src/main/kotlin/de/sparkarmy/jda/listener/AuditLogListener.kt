@@ -8,6 +8,7 @@ import de.sparkarmy.service.logging.LogMessages
 import de.sparkarmy.service.logging.LoggingService
 import de.sparkarmy.service.moderation.ModerationService
 import de.sparkarmy.service.persistence.PersistenceService
+import de.sparkarmy.service.punishment.PunishmentService
 import dev.freya02.botcommands.jda.ktx.coroutines.await
 import io.github.freya022.botcommands.api.core.annotations.BEventListener
 import io.github.freya022.botcommands.api.core.annotations.BEventListener.RunMode
@@ -38,7 +39,9 @@ class AuditLogListener(
     private val persistenceService: PersistenceService,
     // Added: both are needed to post the actions to the MODERATION log channel.
     private val loggingService: LoggingService,
-    private val logMessageSender: LogMessageSender
+    private val logMessageSender: LogMessageSender,
+    // Added: punishments end if somebody lifts them by hand.
+    private val punishmentService: PunishmentService
 ) {
 
     // Added: whether an executor is a bot, which never changes. Bounded by the people and bots
@@ -63,6 +66,8 @@ class AuditLogListener(
         if (executorUserId == event.jda.selfUser.idLong) return
 
         val actions = deriveActions(entry)
+        // Added: before anything is saved, so a new manual ban is not ended right away.
+        endPunishments(guildId, entry, actions)
         if (actions.isEmpty()) return
 
         val targetUserId = entry.targetIdLong
@@ -141,6 +146,26 @@ class AuditLogListener(
         }
     }
 
+    /**
+     * Added: ends stored punishments which were lifted or replaced by hand. Uses the audit log, as
+     * JDA's member events are only fired for cached members.
+     */
+    private suspend fun endPunishments(guildId: Long, entry: AuditLogEntry, actions: List<DerivedAction>) {
+        val userId = entry.targetIdLong
+        if (isTimeoutRemoval(entry)) punishmentService.endActive(guildId, userId, PunishmentService.TIMEOUTS)
+        for (derived in actions) {
+            when (derived.action) {
+                ModerationAction.BAN, ModerationAction.UNBAN ->
+                    punishmentService.endActive(guildId, userId, PunishmentService.BANS)
+                ModerationAction.TIMEOUT ->
+                    punishmentService.endActive(guildId, userId, PunishmentService.TIMEOUTS)
+                ModerationAction.ROLE_REMOVE ->
+                    punishmentService.endActive(guildId, userId, PunishmentService.MUTES, roleId = derived.roleId)
+                else -> {}
+            }
+        }
+    }
+
     private fun roleIds(actions: List<DerivedAction>, action: ModerationAction): List<Long> =
         actions.filter { it.action == action }.mapNotNull { it.roleId }
 
@@ -178,6 +203,12 @@ class AuditLogListener(
             (entry.getChangeByKey(key)?.getNewValue<Any?>() as? List<*>)
                 .orEmpty()
                 .mapNotNull { (it as? Map<*, *>)?.get("id")?.toString()?.toLongOrNull() }
+
+        /** Added: the timeout changed, but not to one in the future. */
+        internal fun isTimeoutRemoval(entry: AuditLogEntry): Boolean =
+            entry.type == ActionType.MEMBER_UPDATE &&
+                entry.getChangeByKey(AuditLogKey.MEMBER_TIME_OUT) != null &&
+                deriveTimeout(entry) == null
 
         // A removed timeout has no new value (or one in the past) and is not recorded.
         private fun deriveTimeout(entry: AuditLogEntry): DerivedAction? {

@@ -19,5 +19,12 @@ enum class ModerationAction(val dbValue: Int) {
     HONEYPOT_ROLE(6),
     SPY_ROLE(7),
     UNDERCOVER_ROLE(8),
-    LOG_ONLY(9);
+    LOG_ONLY(9),
+    // Added: /punishment. New constants only at the end, the ordinals are stored.
+    WARN(10),
+    MUTE(11),
+    TEMPBAN(12);
+
+    /** Added: name in command options, e.g. "Role add". */
+    val choiceName: String get() = name.lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() }
 }

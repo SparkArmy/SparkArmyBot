@@ -1,0 +1,76 @@
+# Tests the bot and builds its Docker image. Only a version tag such as v3.0.0 publishes the image.
+name: Docker image
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  IMAGE: ghcr.io/sparkarmy/sparkarmybot
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      # For trying out the image, thrown away afterwards.
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: bot
+          POSTGRES_PASSWORD: bot
+          POSTGRES_DB: bot
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U bot" --health-interval 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+          cache: gradle
+
+      - name: Run the tests and collect the files
+        # Through bash, as gradlew is not marked as executable in Git.
+        run: bash ./gradlew test dockerFiles --console=plain
+
+      - name: Build the image
+        run: docker build --pull -t bot .
+
+      # With the restrictions of Pterodactyl: read-only image and a user without rights.
+      # The token is invalid, so the bot only gets as far as the database and its migrations.
+      - name: Try out the image
+        run: |
+          mkdir -p server/configs/config
+          sed -e 's/your postgres host/127.0.0.1/' -e 's/your database name/bot/' -e 's/your schema/bot/' \
+              -e 's/username for the database/bot/' -e 's/password for the database/bot/' \
+              src/main/resources/config.json > server/configs/config/config.json
+          chmod -R 777 server
+          docker run -d --name try --network host --read-only --tmpfs /tmp --user 988:988 \
+              -v "$PWD/server:/home/container" bot
+          for _ in $(seq 60); do
+            if docker logs try 2>&1 | grep -q "Created database source"; then
+              echo "The image starts and all migrations ran."
+              docker rm -f try
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs try
+          exit 1
+
+      - name: Publish the image
+        if: github.ref_type == 'tag'
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # v3.0.0 becomes 3.0.0. No "latest", so a restart never updates the bot by accident.
+          version="${GITHUB_REF_NAME#v}"
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker tag bot "$IMAGE:$version"
+          docker push "$IMAGE:$version"

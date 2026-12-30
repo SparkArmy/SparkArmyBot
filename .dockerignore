@@ -1,0 +1,4 @@
+# Only what the Dockerfile needs. Above all, configs/ with the real token must never get into an image.
+*
+!build/docker
+!deploy/docker

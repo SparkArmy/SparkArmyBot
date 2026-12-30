@@ -1,0 +1,2 @@
+# With Windows line ends the script would not start inside the image.
+*.sh text eol=lf

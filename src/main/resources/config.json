@@ -8,6 +8,7 @@
   },
   "database": {
     "host": "your postgres host",
+    "database": "your database name",
     "schema": "your schema",
     "port": 5432,
     "username": "username for the database",

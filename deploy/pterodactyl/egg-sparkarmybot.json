@@ -1,0 +1,43 @@
+{
+    "_comment": "Import in the admin area of Pterodactyl under Nests > Import Egg.",
+    "meta": {
+        "version": "PTDL_v2",
+        "update_url": null
+    },
+    "exported_at": "2026-12-30T00:00:00+00:00",
+    "name": "SparkArmyBot",
+    "author": "noreply@example.com",
+    "description": "Discord bot SparkArmyBot. Needs a PostgreSQL database. The image is private: Wings needs access to ghcr.io.",
+    "features": null,
+    "docker_images": {
+        "SparkArmyBot 3.0.0": "ghcr.io/sparkarmy/sparkarmybot:3.0.0",
+        "Java 25 (uploaded zip)": "ghcr.io/ptero-eggs/yolks:java_25"
+    },
+    "file_denylist": [],
+    "startup": "java -Xms128M -XX:MaxRAMPercentage=75.0 -jar {{JARFILE}}",
+    "config": {
+        "files": "{}",
+        "startup": "{\"done\": \"Guild reconciliation completed\"}",
+        "logs": "{}",
+        "stop": "^C"
+    },
+    "scripts": {
+        "installation": {
+            "script": "#!/bin/ash\n# The bot is part of the image and creates its example settings on the first start.\nmkdir -p /mnt/server/configs/config\n",
+            "container": "ghcr.io/ptero-eggs/installers:alpine",
+            "entrypoint": "ash"
+        }
+    },
+    "variables": [
+        {
+            "name": "Jar file",
+            "description": "The bot inside the image. With the Java 25 image and the uploaded zip: SparkArmyBot.jar",
+            "env_variable": "JARFILE",
+            "default_value": "/opt/sparkarmybot/SparkArmyBot.jar",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|string|max:50",
+            "field_type": "text"
+        }
+    ]
+}

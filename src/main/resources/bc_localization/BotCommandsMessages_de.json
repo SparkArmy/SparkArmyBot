@@ -1,0 +1,30 @@
+{
+  "uncaught_exception": "Es ist ein unerwarteter Fehler aufgetreten. Er wurde den Entwicklern des Bots gemeldet. Versuche es bitte später noch einmal.",
+
+  "missing.permissions.user": "Dazu bist du nicht berechtigt.",
+  "missing.permissions.bot": "Mir fehlen diese Berechtigungen: {permissions}",
+  "owner_only": "Das kann nur der Besitzer des Bots verwenden.",
+
+  "ratelimited.user": "Du kannst das {timestamp} wieder verwenden.",
+  "ratelimited.channel": "Du kannst das in diesem Kanal {timestamp} wieder verwenden.",
+  "ratelimited.guild": "Du kannst das auf diesem Server {timestamp} wieder verwenden.",
+
+  "commands.application.not_available": "Die Befehle sind noch nicht verfügbar. Versuche es bitte später noch einmal.",
+  "commands.text.not_found": "Unbekannter Befehl. Meintest du vielleicht: {suggestions}",
+
+  "resolver.channel.not_found": "Der ausgewählte Kanal existiert nicht mehr.",
+  "resolver.channel.missing_access": "Ich habe keinen Zugriff auf den Kanal {channel_id}.",
+  "resolver.user.not_found": "Der ausgewählte Benutzer existiert nicht mehr.",
+
+  "commands.slash.option.unresolvable": "Die Angabe bei „{option_name}“ konnte nicht verarbeitet werden.",
+
+  "direct_messages.closed": "Ich kann dir keine Direktnachricht senden. Erlaube bitte Direktnachrichten von diesem Server.",
+
+  "nsfw_only": "Dieser Befehl ist nur in Kanälen mit Altersbeschränkung verfügbar.",
+
+  "components.not_allowed": "Das darfst du nicht verwenden.",
+  "components.expired": "Dieses Element ist abgelaufen und kann nicht mehr verwendet werden.",
+  "components.incompatible": "Dieses Element ist veraltet und funktioniert nicht mehr.",
+
+  "modals.expired": "Dieses Formular ist nicht mehr verfügbar."
+}

@@ -1,5 +1,12 @@
 package de.sparkarmy.service.gdpr
 
+import de.sparkarmy.database.entity.ArchivedChannelEntity
+import de.sparkarmy.database.entity.FeedbackEntity
+import de.sparkarmy.database.entity.FeedbackVoteEntity
+import de.sparkarmy.database.table.ArchivedChannels
+import de.sparkarmy.database.table.FeedbackVotes
+import de.sparkarmy.database.table.Feedbacks
+import de.sparkarmy.service.archive.ArchiveService
 import de.sparkarmy.data.DBContext
 import de.sparkarmy.data.cache.UserCacheView
 import de.sparkarmy.database.entity.DataDeletionRequestEntity
@@ -188,6 +195,31 @@ class GdprService(
             }
             if (it.handlerId == userId) it.handlerId = null
             if (it.closedBy == userId) it.closedBy = null
+        }
+
+        // Added: the text is removed as well, FeedbackManager.cleanErased then changes the messages.
+        FeedbackEntity.find {
+            val ofUser = Feedbacks.authorId eq userId
+            if (guildId == null) ofUser else ofUser and (Feedbacks.guildId eq guildId)
+        }.forEach {
+            it.authorId = null
+            it.title = ""
+            it.text = ""
+            // May refer to the text or the author.
+            it.comment = null
+        }
+        FeedbackVoteEntity.find { FeedbackVotes.userId eq userId }.forEach { vote ->
+            if (guildId == null || FeedbackEntity.findById(vote.feedbackId)?.guildId == guildId) vote.delete()
+        }
+
+        // Added: archived channels remember permissions, which can belong to single members.
+        val archived = if (guildId == null) ArchivedChannelEntity.all()
+        else ArchivedChannelEntity.find { ArchivedChannels.guildId eq guildId }
+        archived.forEach { row ->
+            val overrides = ArchiveService.read(row.overrides)
+            if (overrides.any { it.id == userId }) {
+                row.overrides = ArchiveService.write(overrides.filter { it.id != userId })
+            }
         }
     }
 }

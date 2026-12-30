@@ -3,6 +3,7 @@ package de.sparkarmy.jda.interaction.resolver
 import de.sparkarmy.model.LogChannelType
 import de.sparkarmy.model.honeypot.HoneypotAction
 import de.sparkarmy.model.honeypot.ModerationAction
+import de.sparkarmy.model.feedback.FeedbackCategory
 import de.sparkarmy.model.notification.NotificationPlatform
 import de.sparkarmy.model.ticket.TicketMode
 import io.github.freya022.botcommands.api.core.service.annotations.BService
@@ -34,6 +35,12 @@ object EnumResolvers {
     /** Added: YouTube or Twitch for `/notification`. */
     @Resolver
     fun notificationPlatformResolver() = enumResolver<NotificationPlatform>(*NotificationPlatform.entries.toTypedArray()) {
+        nameFunction { it.displayName }
+    }
+
+    /** Added: categories for `/feedback`. */
+    @Resolver
+    fun feedbackCategoryResolver() = enumResolver<FeedbackCategory>(*FeedbackCategory.entries.toTypedArray()) {
         nameFunction { it.displayName }
     }
 

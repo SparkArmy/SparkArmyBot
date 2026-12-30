@@ -104,6 +104,57 @@ fun testDb(): DBContext {
                     rrc_description VARCHAR(1000)
                 )
             """.trimIndent())
+            // Added: feedback and archive as in V0.7.0.0.
+            stmt.execute("""
+                CREATE TABLE IF NOT EXISTS table_feedback_channel (
+                    pk_fbc_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                    fbc_guild_id BIGINT NOT NULL,
+                    fbc_category INTEGER NOT NULL,
+                    fbc_channel_id BIGINT NOT NULL,
+                    fbc_team_role_id BIGINT,
+                    UNIQUE (fbc_guild_id, fbc_category)
+                )
+            """.trimIndent())
+            stmt.execute("""
+                CREATE TABLE IF NOT EXISTS table_feedback (
+                    pk_fdb_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                    fdb_guild_id BIGINT NOT NULL,
+                    fdb_category INTEGER NOT NULL,
+                    fdb_channel_id BIGINT,
+                    fdb_message_id BIGINT,
+                    fdb_author_id BIGINT,
+                    fdb_title VARCHAR(100) NOT NULL,
+                    fdb_text VARCHAR(2000) NOT NULL,
+                    fdb_status INTEGER NOT NULL DEFAULT 0,
+                    fdb_comment VARCHAR(500),
+                    fdb_created_at BIGINT NOT NULL
+                )
+            """.trimIndent())
+            stmt.execute("""
+                CREATE TABLE IF NOT EXISTS table_feedback_vote (
+                    pk_fbv_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                    fbv_feedback_id BIGINT NOT NULL REFERENCES table_feedback (pk_fdb_id) ON DELETE CASCADE,
+                    fbv_user_id BIGINT NOT NULL,
+                    fbv_in_favor BOOLEAN NOT NULL,
+                    UNIQUE (fbv_feedback_id, fbv_user_id)
+                )
+            """.trimIndent())
+            stmt.execute("""
+                CREATE TABLE IF NOT EXISTS table_archive_config (
+                    pk_acf_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                    acf_guild_id BIGINT NOT NULL UNIQUE,
+                    acf_category_id BIGINT NOT NULL
+                )
+            """.trimIndent())
+            stmt.execute("""
+                CREATE TABLE IF NOT EXISTS table_archived_channel (
+                    pk_ach_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                    ach_guild_id BIGINT NOT NULL,
+                    ach_channel_id BIGINT NOT NULL UNIQUE,
+                    ach_category_id BIGINT,
+                    ach_overrides TEXT NOT NULL
+                )
+            """.trimIndent())
             // Added: notifications as in V0.6.0.0.
             stmt.execute("""
                 CREATE TABLE IF NOT EXISTS table_notification (

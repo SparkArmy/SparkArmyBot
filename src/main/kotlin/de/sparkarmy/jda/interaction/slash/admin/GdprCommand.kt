@@ -2,6 +2,7 @@ package de.sparkarmy.jda.interaction.slash.admin
 
 import de.sparkarmy.data.cache.UserCacheView
 import de.sparkarmy.model.honeypot.DeletionStatus
+import de.sparkarmy.service.feedback.FeedbackManager
 import de.sparkarmy.service.gdpr.GdprNotifier
 import de.sparkarmy.service.gdpr.GdprService
 import dev.freya02.botcommands.jda.ktx.components.into
@@ -49,6 +50,8 @@ class GdprCommand(
     private val notifier: GdprNotifier,
     // Added: approve and reject buttons of the log message.
     private val buttons: Buttons,
+    // Added: removes erased feedback from its messages.
+    private val feedbackManager: FeedbackManager,
 ) : GuildApplicationCommandProvider {
 
     override fun declareGuildApplicationCommands(manager: GuildApplicationCommandManager) {
@@ -232,6 +235,8 @@ class GdprCommand(
         // Changed: DM first, the closing message tells the admins if it could not be delivered.
         val informed = notifier.notifyRequester(event.jda, event.guild, request)
         notifier.announceOutcome(event.guild, request, event.user.idLong, informed)
+        // Added: last, as it can take a while. Does nothing after a rejection.
+        feedbackManager.cleanErased(event.guild)
     }
 
     private fun outcomeKey(result: GdprService.ProcessResult, successKey: String): String = when (result) {
@@ -355,6 +360,8 @@ class GdprCommand(
             // Changed: DM first, the closing message tells the admins if it could not be delivered.
             val informed = notifier.notifyRequester(logEvent.jda, guild, request)
             notifier.announceOutcome(guild, request, answerEvent.user.idLong, informed)
+            // Added: last, as it can take a while. Does nothing after a rejection.
+            feedbackManager.cleanErased(guild)
         }
     }
 

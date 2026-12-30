@@ -182,6 +182,7 @@
     "cannot_send": "Ich kann in diesem Kanal keine Nachrichten senden."
   },
   "ticket": {
+    "is_archived": "Dieses Ticket ist archiviert. Ein Admin muss den Kanal zuerst mit `/archive restore` zurückholen.",
     "permission_denied": "Dafür brauchst du Administratorrechte.",
     "panel_channel_gone": "Der Kanal des Panels existiert nicht mehr.",
     "bot_permissions": "Mir fehlen Rechte. Für Threads brauche ich im Kanal des Panels: Kanal ansehen, Nachrichten senden, Nachrichtenverlauf anzeigen, Private Threads erstellen, Nachrichten in Threads senden, Threads verwalten. Für Kanäle brauche ich auf dem ganzen Server: Kanäle verwalten, Rollen verwalten, Kanäle ansehen, Nachrichten senden, Nachrichtenverlauf anzeigen, Dateien anhängen.",
@@ -256,5 +257,43 @@
     "deleted": "Benachrichtigung gelöscht.",
     "not_found": "Diese Benachrichtigung gibt es nicht. Die Nummern zeigt `/notification list`.",
     "list_empty": "Es gibt noch keine Benachrichtigungen."
+  },
+  "feedback": {
+    "permission_denied": "Dafür brauchst du Administratorrechte.",
+    "no_channel": "Für diese Kategorie kann man hier zurzeit kein Feedback geben.",
+    "cooldown": "Du hast gerade erst Feedback gegeben. Warte bitte eine Minute.",
+    "cannot_send": "In diesem Kanal kann ich nicht schreiben.",
+    "tag_required": "Dieses Forum verlangt Tags. Schalte das bitte in den Kanaleinstellungen aus.",
+    "role_everyone": "@everyone kann keine Teamrolle sein.",
+    "failed": "Das Feedback konnte nicht gepostet werden. Versuche es bitte später noch einmal.",
+    "title_label": "Titel",
+    "text_label": "Dein Feedback",
+    "empty": "Titel und Text dürfen nicht leer sein.",
+    "created": "Danke für dein Feedback! {link}",
+    "not_found": "Dieses Feedback gibt es nicht mehr.",
+    "voting_closed": "Darüber wurde schon entschieden, die Abstimmung ist beendet.",
+    "not_team": "Den Status darf nur das Team ändern.",
+    "status_title": "Status ändern",
+    "status_label": "Status",
+    "comment_label": "Antwort des Teams (für alle sichtbar)",
+    "channel_set": "Feedback wird jetzt dort gepostet.",
+    "channel_removed": "Für diese Kategorie kann man kein Feedback mehr geben.",
+    "list_empty": "Es ist noch kein Feedback-Kanal festgelegt."
+  },
+  "archive": {
+    "permission_denied": "Dafür brauchst du Administratorrechte.",
+    "category_set": "Archivierte Kanäle kommen jetzt in diese Kategorie.",
+    "archived": "Der Kanal ist archiviert und schreibgeschützt.",
+    "restored": "Der Kanal ist wiederhergestellt.",
+    "restored_no_category": "Der Kanal ist wiederhergestellt, steht aber in keiner Kategorie: Die bisherige ist gelöscht, voll oder für mich nicht zugänglich.",
+    "no_category": "Lege zuerst mit `/archive set-category` eine Kategorie fest.",
+    "category_gone": "Die Archiv-Kategorie wurde gelöscht. Lege mit `/archive set-category` eine neue fest.",
+    "category_full": "Die Archiv-Kategorie ist voll, Discord erlaubt höchstens 50 Kanäle.",
+    "bot_permissions": "Mir fehlen Rechte. In der Archiv-Kategorie brauche ich: Kanal ansehen, Kanäle verwalten. Im Kanal außerdem: Rechte verwalten, Nachrichten senden, Nachrichten in Threads senden, öffentliche und private Threads erstellen, Reaktionen hinzufügen.",
+    "already_archived": "Dieser Kanal ist schon archiviert.",
+    "not_archived": "Dieser Kanal ist nicht archiviert.",
+    "open_ticket": "In diesem Kanal ist ein offenes Ticket. Schließe es zuerst.",
+    "wrong_type": "Archivieren lassen sich nur Text-, Ankündigungs- und Forumkanäle.",
+    "failed": "Discord hat die Änderung abgelehnt. Versuche es bitte später noch einmal."
   }
 }

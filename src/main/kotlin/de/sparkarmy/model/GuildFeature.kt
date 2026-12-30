@@ -15,4 +15,6 @@ enum class GuildFeature(override val offset: Int, val identifier: String) : BitF
     MODERATION_LOG(8, "Moderation-Log"),
     // Added: YouTube and Twitch
     NOTIFICATIONS(9, "Notifications"),
+    // Added: moving channels to an archive category
+    ARCHIVE(10, "Archive"),
 }

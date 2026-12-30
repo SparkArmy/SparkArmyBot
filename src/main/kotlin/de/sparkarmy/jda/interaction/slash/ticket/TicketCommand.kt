@@ -3,6 +3,7 @@ package de.sparkarmy.jda.interaction.slash.ticket
 import de.sparkarmy.database.entity.Guild
 import de.sparkarmy.database.table.Guilds
 import de.sparkarmy.model.GuildFeature
+import de.sparkarmy.service.archive.ArchiveService
 import de.sparkarmy.service.ticket.TicketManager
 import de.sparkarmy.service.ticket.TicketManager.Problem
 import de.sparkarmy.service.ticket.TicketMessages
@@ -65,7 +66,9 @@ class TicketCommand(
     private val service: TicketService,
     private val ticketManager: TicketManager,
     private val buttons: Buttons,
-    private val modals: Modals
+    private val modals: Modals,
+    // Added: archived tickets have to be restored before they are reopened.
+    private val archiveService: ArchiveService
 ) : GuildApplicationCommandProvider, TicketManager.Buttons {
 
     /** The questions travel along, as the panel can be changed while the modal is open. */
@@ -389,6 +392,8 @@ class TicketCommand(
     ) {
         val hook = event.deferReply(true).await()
         val ticket = find(hook, event.member, id, localizationContext) ?: return
+        // Added: otherwise restoring the channel later would bring back the permissions of the closed ticket.
+        if (ticket.channelId?.let { archiveService.find(it) } != null) return answer(hook, localizationContext, "ticket.is_archived")
         val problem = ticketManager.reopen(event.guild, ticket, event.member)
         if (problem != null) answer(hook, localizationContext, problem.key)
         else answer(hook, localizationContext, "ticket.reopened", "id" to id)

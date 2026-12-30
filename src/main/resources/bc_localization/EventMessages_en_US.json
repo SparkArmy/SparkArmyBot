@@ -182,6 +182,7 @@
     "cannot_send": "I cannot send messages in that channel."
   },
   "ticket": {
+    "is_archived": "This ticket is archived. An admin has to restore the channel with `/archive restore` first.",
     "permission_denied": "You need administrator permissions for that.",
     "panel_channel_gone": "The channel of the panel does not exist anymore.",
     "bot_permissions": "I am missing permissions. For threads I need in the channel of the panel: View Channel, Send Messages, Read Message History, Create Private Threads, Send Messages in Threads, Manage Threads. For channels I need on the whole server: Manage Channels, Manage Roles, View Channels, Send Messages, Read Message History, Attach Files.",
@@ -256,5 +257,43 @@
     "deleted": "Notification deleted.",
     "not_found": "This notification does not exist. `/notification list` shows the numbers.",
     "list_empty": "There are no notifications yet."
+  },
+  "feedback": {
+    "permission_denied": "You need administrator permissions for that.",
+    "no_channel": "Feedback for this category is currently not possible here.",
+    "cooldown": "You have just given feedback. Please wait a minute.",
+    "cannot_send": "I cannot write in that channel.",
+    "tag_required": "This forum requires tags. Please turn that off in the channel settings.",
+    "role_everyone": "@everyone cannot be a team role.",
+    "failed": "The feedback could not be posted. Please try again later.",
+    "title_label": "Title",
+    "text_label": "Your feedback",
+    "empty": "Title and text must not be empty.",
+    "created": "Thank you for your feedback! {link}",
+    "not_found": "This feedback does not exist any more.",
+    "voting_closed": "This has been decided already, voting is closed.",
+    "not_team": "Only the team can change the status.",
+    "status_title": "Change status",
+    "status_label": "Status",
+    "comment_label": "Answer of the team (visible to everyone)",
+    "channel_set": "Feedback is now posted there.",
+    "channel_removed": "Feedback for this category is not possible any more.",
+    "list_empty": "No feedback channel is set yet."
+  },
+  "archive": {
+    "permission_denied": "You need administrator permissions for that.",
+    "category_set": "Archived channels are now moved to this category.",
+    "archived": "The channel is archived and read-only.",
+    "restored": "The channel is restored.",
+    "restored_no_category": "The channel is restored but in no category: the former one was deleted, is full or not accessible to me.",
+    "no_category": "Set a category with `/archive set-category` first.",
+    "category_gone": "The archive category was deleted. Set a new one with `/archive set-category`.",
+    "category_full": "The archive category is full, Discord allows at most 50 channels.",
+    "bot_permissions": "I am missing permissions. In the archive category I need: View Channel, Manage Channels. In the channel also: Manage Permissions, Send Messages, Send Messages in Threads, Create Public and Private Threads, Add Reactions.",
+    "already_archived": "This channel is archived already.",
+    "not_archived": "This channel is not archived.",
+    "open_ticket": "There is an open ticket in this channel. Close it first.",
+    "wrong_type": "Only text, announcement and forum channels can be archived.",
+    "failed": "Discord rejected the change. Please try again later."
   }
 }

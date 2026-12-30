@@ -361,6 +361,44 @@ object LogMessages {
         "Zeit" to time(Instant.now())
     )
 
+    /** Added: [channelId] is null if feedback of this category is not possible any more. */
+    fun feedbackChannel(category: String, channelId: Long?, roleId: Long?, userId: Long): MessageCreateData = message(
+        if (channelId == null) "Feedback-Kanal entfernt" else "Feedback-Kanal festgelegt", BLUE,
+        "Kategorie" to category,
+        "Kanal" to channelId?.let { "<#$it>" },
+        "Teamrolle" to roleId?.let { "<@&$it>" },
+        "Ausgeführt von" to user(userId),
+        "Zeit" to time(Instant.now())
+    )
+
+    /** Added: without the text, which can be erased in the feedback channel but not here. */
+    fun feedbackCreated(id: Long, category: String, userId: Long, link: String): MessageCreateData = message(
+        "Neues Feedback", GREEN,
+        "ID" to "#$id",
+        "Kategorie" to category,
+        "Benutzer" to user(userId),
+        "Nachricht" to link,
+        "Zeit" to time(Instant.now())
+    )
+
+    /** Added: the team decided about feedback. */
+    fun feedbackStatus(id: Long, status: String, comment: String?, userId: Long, link: String?): MessageCreateData = message(
+        "Feedback-Status geändert", BLUE,
+        "ID" to "#$id",
+        "Status" to status,
+        "Antwort" to comment?.let { userText(it) },
+        "Ausgeführt von" to user(userId),
+        "Nachricht" to link,
+        "Zeit" to time(Instant.now())
+    )
+
+    /** Added: a channel was archived or restored, or the category changed. [fields] are already escaped. */
+    fun archive(title: String, userId: Long, vararg fields: Pair<String, String?>): MessageCreateData = message(
+        title, BLUE, *fields,
+        "Ausgeführt von" to user(userId),
+        "Zeit" to time(Instant.now())
+    )
+
     /** [count] messages were not posted because too many arrived at once. */
     fun dropped(count: Int): MessageCreateData = message(
         "Log-Meldungen ausgelassen", GREY,

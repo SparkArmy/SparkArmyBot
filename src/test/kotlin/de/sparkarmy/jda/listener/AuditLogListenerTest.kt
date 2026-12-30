@@ -78,11 +78,16 @@ class AuditLogListenerTest {
     }
 
     @Test
-    fun `removed timeouts and other member updates are ignored`() {
+    fun `removed timeouts are recorded, other member updates are ignored`() {
+        // Changed: removed timeouts used to be ignored.
         val past = OffsetDateTime.now().minusMinutes(1).toString()
+        listOf(past, null).forEach {
+            assertEquals(
+                listOf(DerivedAction(ModerationAction.TIMEOUT_REMOVE)),
+                AuditLogListener.deriveActions(entry(ActionType.MEMBER_UPDATE, AuditLogKey.MEMBER_TIME_OUT to it))
+            )
+        }
         listOf(
-            entry(ActionType.MEMBER_UPDATE, AuditLogKey.MEMBER_TIME_OUT to past),
-            entry(ActionType.MEMBER_UPDATE, AuditLogKey.MEMBER_TIME_OUT to null),
             entry(ActionType.MEMBER_UPDATE),
             entry(ActionType.CHANNEL_CREATE)
         ).forEach { assertEquals(emptyList<DerivedAction>(), AuditLogListener.deriveActions(it)) }
@@ -198,6 +203,21 @@ class AuditLogListenerTest {
         listener.onAuditLogEntryCreate(event(removed, textChannel()))
         listener.onAuditLogEntryCreate(event(roleChange(), textChannel()))
         assertEquals(listOf(true, true, false), listOf(ended(timeout), ended(mute), ended(otherMute)))
+    }
+
+    @Test
+    fun `lifting a timeout by hand is saved and announced`() = runBlocking<Unit> {
+        val channel = textChannel()
+        logging.setLogChannel(1L, 20L, LogChannelType.MODERATION)
+
+        listener.onAuditLogEntryCreate(
+            event(entry(ActionType.MEMBER_UPDATE, AuditLogKey.MEMBER_TIME_OUT to null), channel)
+        )
+
+        verify(timeout = 5000, exactly = 1) { channel.sendMessage(any<MessageCreateData>()) }
+        assertEquals(1, logged())
+        // It is no punishment itself, so /punishment forgive does not offer it.
+        assertEquals(0, punishments.findForgivable(1L, 40L, null).size)
     }
 
     @Test

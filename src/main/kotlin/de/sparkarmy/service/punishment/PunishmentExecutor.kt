@@ -330,7 +330,8 @@ class PunishmentExecutor(
                 guild.addRoleToMember(member, role).reason(reason).await()
                 true
             }
-            ModerationAction.UNBAN, ModerationAction.LOG_ONLY -> false
+            // Changed: like an unban, a removed timeout is no punishment to take back.
+            ModerationAction.UNBAN, ModerationAction.TIMEOUT_REMOVE, ModerationAction.LOG_ONLY -> false
         }
     }
 
@@ -440,7 +441,8 @@ class PunishmentExecutor(
             ModerationAction.ROLE_ADD, ModerationAction.ROLE_REMOVE, ModerationAction.HONEYPOT_ROLE,
             ModerationAction.SPY_ROLE, ModerationAction.UNDERCOVER_ROLE -> Permission.MANAGE_ROLES
             ModerationAction.WARN, ModerationAction.MUTE, ModerationAction.TIMEOUT,
-            ModerationAction.LOG_ONLY -> Permission.MODERATE_MEMBERS
+            // Added: TIMEOUT_REMOVE.
+            ModerationAction.TIMEOUT_REMOVE, ModerationAction.LOG_ONLY -> Permission.MODERATE_MEMBERS
         }
     }
 }

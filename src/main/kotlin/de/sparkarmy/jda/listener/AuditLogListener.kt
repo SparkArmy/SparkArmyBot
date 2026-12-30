@@ -156,12 +156,12 @@ class AuditLogListener(
      */
     private suspend fun endPunishments(guildId: Long, entry: AuditLogEntry, actions: List<DerivedAction>) {
         val userId = entry.targetIdLong
-        if (isTimeoutRemoval(entry)) punishmentService.endActive(guildId, userId, PunishmentService.TIMEOUTS)
         for (derived in actions) {
             when (derived.action) {
                 ModerationAction.BAN, ModerationAction.UNBAN ->
                     punishmentService.endActive(guildId, userId, PunishmentService.BANS)
-                ModerationAction.TIMEOUT ->
+                // Changed: removing a timeout is an action of its own now.
+                ModerationAction.TIMEOUT, ModerationAction.TIMEOUT_REMOVE ->
                     punishmentService.endActive(guildId, userId, PunishmentService.TIMEOUTS)
                 ModerationAction.ROLE_REMOVE ->
                     punishmentService.endActive(guildId, userId, PunishmentService.MUTES, roleId = derived.roleId)
@@ -208,18 +208,12 @@ class AuditLogListener(
                 .orEmpty()
                 .mapNotNull { (it as? Map<*, *>)?.get("id")?.toString()?.toLongOrNull() }
 
-        /** Added: the timeout changed, but not to one in the future. */
-        internal fun isTimeoutRemoval(entry: AuditLogEntry): Boolean =
-            entry.type == ActionType.MEMBER_UPDATE &&
-                entry.getChangeByKey(AuditLogKey.MEMBER_TIME_OUT) != null &&
-                deriveTimeout(entry) == null
-
-        // A removed timeout has no new value (or one in the past) and is not recorded.
+        // Changed: a removed timeout has no new value (or one in the past). It used to be left out,
+        // so nobody could see in the log that a timeout was lifted by hand.
         private fun deriveTimeout(entry: AuditLogEntry): DerivedAction? {
-            val value = entry.getChangeByKey(AuditLogKey.MEMBER_TIME_OUT)?.getNewValue<Any?>() as? String
-                ?: return null
-            val until = OffsetDateTime.parse(value)
-            if (!until.isAfter(OffsetDateTime.now())) return null
+            val change = entry.getChangeByKey(AuditLogKey.MEMBER_TIME_OUT) ?: return null
+            val until = (change.getNewValue<Any?>() as? String)?.let(OffsetDateTime::parse)
+            if (until == null || !until.isAfter(OffsetDateTime.now())) return DerivedAction(ModerationAction.TIMEOUT_REMOVE)
 
             // Rounded up, the entry is created slightly after the timeout was set.
             val seconds = Duration.between(entry.timeCreated, until).seconds

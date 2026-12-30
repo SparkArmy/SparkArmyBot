@@ -23,7 +23,9 @@ enum class ModerationAction(val dbValue: Int) {
     // Added: /punishment. New constants only at the end, the ordinals are stored.
     WARN(10),
     MUTE(11),
-    TEMPBAN(12);
+    TEMPBAN(12),
+    // Added: a timeout was removed by hand.
+    TIMEOUT_REMOVE(13);
 
     /** Added: name in command options, e.g. "Role add". */
     val choiceName: String get() = name.lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() }

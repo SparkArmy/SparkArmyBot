@@ -24,7 +24,10 @@ object EnumResolvers {
     @Resolver
     fun moderationActionResolver() = enumResolver<ModerationAction>(
         *ModerationAction.entries
-            .filter { it != ModerationAction.UNBAN && it != ModerationAction.LOG_ONLY }
+            // Changed: a removed timeout cannot be taken back either.
+            .filter {
+                it != ModerationAction.UNBAN && it != ModerationAction.LOG_ONLY && it != ModerationAction.TIMEOUT_REMOVE
+            }
             .toTypedArray()
     ) { nameFunction { it.choiceName } }
 

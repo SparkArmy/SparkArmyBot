@@ -475,5 +475,7 @@ object LogMessages {
         ModerationAction.WARN -> "Verwarnung"
         ModerationAction.MUTE -> "Mute"
         ModerationAction.TEMPBAN -> "Tempban"
+        // Added: removed by hand.
+        ModerationAction.TIMEOUT_REMOVE -> "Timeout aufgehoben"
     }
 }

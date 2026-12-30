@@ -17,6 +17,7 @@ import net.dv8tion.jda.api.entities.Guild
 import net.dv8tion.jda.api.entities.PermissionOverride
 import net.dv8tion.jda.api.entities.channel.concrete.Category
 import net.dv8tion.jda.api.entities.channel.concrete.TextChannel
+import net.dv8tion.jda.api.entities.channel.concrete.ThreadChannel
 import net.dv8tion.jda.api.managers.channel.concrete.TextChannelManager
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
@@ -181,6 +182,46 @@ class ArchiveManagerTest {
         assertNull(manager.archive(guild, channel, 9L))
     }
 
+    // Added: archiving only looked at the channel itself and locked tickets in its threads.
+    @Test
+    fun `open tickets in threads prevent archiving, unless the thread is deleted`() = runBlocking<Unit> {
+        prepare()
+        val draft = TicketService.Panel(
+            guildId = GUILD, channelId = CHANNEL, mode = TicketMode.THREAD, teamRoleIds = setOf(TEAM),
+            title = "Help", description = "Click", buttonLabel = "Open"
+        )
+        // Tickets with an own channel do not depend on the channel of the panel.
+        val other = tickets.createTicket(tickets.savePanel(draft.copy(mode = TicketMode.CHANNEL)), MEMBER)
+        tickets.setChannel(other.id, 31L)
+        assertEquals(emptyList<Any>(), tickets.findOpenThreads(CHANNEL))
+        val ticket = tickets.createTicket(tickets.savePanel(draft), MEMBER)
+        tickets.setChannel(ticket.id, THREAD)
+
+        every { guild.getThreadChannelById(THREAD) } returns mockk()
+        assertEquals(Problem.OPEN_TICKET, manager.archive(guild, channel, 9L))
+
+        // Archived by Discord for inactivity, then a failed request.
+        every { guild.getThreadChannelById(THREAD) } returns null
+        val thread = mockk<ThreadChannel> { every { idLong } returns THREAD }
+        every { channel.retrieveArchivedPrivateThreadChannels().takeAsync(any()) } returns
+            CompletableFuture.completedFuture(listOf(thread))
+        assertEquals(Problem.OPEN_TICKET, manager.archive(guild, channel, 9L))
+        every { channel.retrieveArchivedPrivateThreadChannels().takeAsync(any()) } returns
+            CompletableFuture.failedFuture(IllegalStateException("rejected"))
+        assertEquals(Problem.OPEN_TICKET, manager.archive(guild, channel, 9L))
+        verify(exactly = 0) { channelManager.submit(true) }
+
+        // Closed tickets do not even cause a request, which would still fail here.
+        tickets.close(ticket.id, 9L, null)
+        assertNull(manager.archive(guild, channel, 9L))
+        manager.restore(guild, channel, 9L)
+
+        tickets.reopen(ticket.id)
+        every { channel.retrieveArchivedPrivateThreadChannels().takeAsync(any()) } returns
+            CompletableFuture.completedFuture(emptyList())
+        assertNull(manager.archive(guild, channel, 9L))
+    }
+
     private companion object {
         const val GUILD = 1L
         const val SELF = 2L
@@ -190,6 +231,7 @@ class ArchiveManagerTest {
         const val FORMER = 10L
         const val ARCHIVE = 11L
         const val CHANNEL = 20L
+        const val THREAD = 30L
         val VIEW = Permission.VIEW_CHANNEL.rawValue
         val SEND = Permission.MESSAGE_SEND.rawValue
         val REACT = Permission.MESSAGE_ADD_REACTION.rawValue

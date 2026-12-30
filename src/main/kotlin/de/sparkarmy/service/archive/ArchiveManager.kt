@@ -12,11 +12,13 @@ import dev.freya02.botcommands.jda.ktx.coroutines.await
 import io.github.freya022.botcommands.api.core.service.annotations.BService
 import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.future.asDeferred
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import net.dv8tion.jda.api.Permission
 import net.dv8tion.jda.api.entities.Guild
 import net.dv8tion.jda.api.entities.channel.concrete.Category
+import net.dv8tion.jda.api.entities.channel.concrete.TextChannel
 import net.dv8tion.jda.api.entities.channel.middleman.GuildMessageChannel
 import net.dv8tion.jda.api.entities.channel.middleman.StandardGuildChannel
 import net.dv8tion.jda.api.exceptions.InsufficientPermissionException
@@ -77,6 +79,8 @@ class ArchiveManager(
         val permitted = self.hasPermission(channel, *CHANNEL_PERMISSIONS) &&
             self.hasPermission(category, Permission.VIEW_CHANNEL, Permission.MANAGE_CHANNEL)
         if (!permitted) return Problem.BOT_PERMISSIONS
+        // Added: threads inherit the permissions of the channel, so their tickets would become read-only too.
+        if (hasOpenThreadTicket(guild, channel)) return Problem.OPEN_TICKET
 
         val everyoneId = guild.idLong
         val current = channel.permissionOverrides.associateBy { it.idLong }
@@ -110,6 +114,26 @@ class ArchiveManager(
         }
         postLog(guild, "Kanal archiviert", userId, "Kanal" to "<#${channel.idLong}>", "Bisherige Kategorie" to name(former))
         null
+    }
+
+    /**
+     * Added: whether a ticket is open in a thread of [channel]. Threads Discord archived for
+     * inactivity count, as their ticket is still open. Deleted ones do not, nobody could close them.
+     */
+    private suspend fun hasOpenThreadTicket(guild: Guild, channel: StandardGuildChannel): Boolean {
+        val threadIds = ticketService.findOpenThreads(channel.idLong).mapNotNull { it.channelId }.toSet()
+        if (threadIds.isEmpty() || channel !is TextChannel) return false
+        if (threadIds.any { guild.getThreadChannelById(it) != null }) return true
+        return try {
+            // Archived threads are not cached.
+            channel.retrieveArchivedPrivateThreadChannels().takeAsync(MAX_ARCHIVED_THREADS).asDeferred().await()
+                .any { it.idLong in threadIds }
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            // Better refuse once too often than lock somebody out of their ticket.
+            logger.warn { "Failed to look for open tickets in the threads of channel ${channel.idLong}: $e" }
+            true
+        }
     }
 
     /** Only changes the write permissions, others changed since then are kept. */
@@ -172,6 +196,8 @@ class ArchiveManager(
     companion object {
         /** Limit of Discord. */
         private const val MAX_CATEGORY_CHANNELS = 50
+        /** Added: Discord returns 100 per request, newest first. */
+        private const val MAX_ARCHIVED_THREADS = 1000
 
         private val WRITE_PERMISSIONS = listOf(
             Permission.MESSAGE_SEND, Permission.MESSAGE_SEND_IN_THREADS, Permission.CREATE_PUBLIC_THREADS,

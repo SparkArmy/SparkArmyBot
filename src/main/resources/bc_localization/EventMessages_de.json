@@ -293,7 +293,7 @@
     "bot_permissions": "Mir fehlen Rechte. In der Archiv-Kategorie brauche ich: Kanal ansehen, Kanäle verwalten. Im Kanal außerdem: Rechte verwalten, Nachrichten senden, Nachrichten in Threads senden, öffentliche und private Threads erstellen, Reaktionen hinzufügen.",
     "already_archived": "Dieser Kanal ist schon archiviert.",
     "not_archived": "Dieser Kanal ist nicht archiviert.",
-    "open_ticket": "In diesem Kanal ist ein offenes Ticket. Schließe es zuerst.",
+    "open_ticket": "In diesem Kanal oder in einem seiner Threads ist ein offenes Ticket. Schließe es zuerst.",
     "wrong_type": "Archivieren lassen sich nur Text-, Ankündigungs- und Forumkanäle.",
     "failed": "Discord hat die Änderung abgelehnt. Versuche es bitte später noch einmal."
   },

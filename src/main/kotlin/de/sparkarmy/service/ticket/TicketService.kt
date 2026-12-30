@@ -109,6 +109,14 @@ class TicketService(private val dbContext: DBContext) {
         }.map { it.toDto() }
     }
 
+    /** Added: open tickets in threads below the channel [parentId], for the archive. */
+    suspend fun findOpenThreads(parentId: Long): List<Ticket> = dbContext.doTransaction {
+        // Tickets with an own channel also store the channel of their panel, but do not depend on it.
+        TicketEntity.find {
+            (Tickets.parentId eq parentId) and (Tickets.mode eq TicketMode.THREAD.ordinal) and Tickets.closedAt.isNull()
+        }.map { it.toDto() }
+    }
+
     /** Returns false if the ticket is closed or somebody else was faster. */
     suspend fun claim(id: Long, userId: Long): Boolean = dbContext.doTransaction {
         val row = TicketEntity.findById(id)

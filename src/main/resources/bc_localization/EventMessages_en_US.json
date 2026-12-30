@@ -293,7 +293,7 @@
     "bot_permissions": "I am missing permissions. In the archive category I need: View Channel, Manage Channels. In the channel also: Manage Permissions, Send Messages, Send Messages in Threads, Create Public and Private Threads, Add Reactions.",
     "already_archived": "This channel is archived already.",
     "not_archived": "This channel is not archived.",
-    "open_ticket": "There is an open ticket in this channel. Close it first.",
+    "open_ticket": "There is an open ticket in this channel or one of its threads. Close it first.",
     "wrong_type": "Only text, announcement and forum channels can be archived.",
     "failed": "Discord rejected the change. Please try again later."
   },

@@ -298,6 +298,7 @@
   },
   "features": {
     "permission_denied": "Dafür brauchst du Administratorrechte.",
+    "disabled": "Dieses Feature ist auf diesem Server ausgeschaltet.",
     "title": "Features",
     "intro": "Wähle im Menü alle Features aus, die eingeschaltet sein sollen. Erst der Button ganz unten übernimmt die Auswahl.",
     "placeholder": "Eingeschaltete Features",

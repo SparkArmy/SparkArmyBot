@@ -273,6 +273,7 @@
   },
   "features": {
     "permission_denied": "You need administrator permissions for that.",
+    "disabled": "This feature is turned off on this server.",
     "title": "Features",
     "intro": "Choose all features in the menu which should be turned on. Only the button at the bottom applies your choice.",
     "placeholder": "Active features",

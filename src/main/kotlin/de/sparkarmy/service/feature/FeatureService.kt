@@ -54,6 +54,10 @@ class FeatureService(
     // Servers whose commands are being updated.
     private val running: MutableSet<Long> = ConcurrentHashMap.newKeySet()
 
+    suspend fun isActive(guildId: Long, feature: GuildFeature): Boolean = dbContext.doTransaction {
+        Guild.findById(guildId)?.guildFeatures?.contains(feature) == true
+    }
+
     suspend fun state(guildId: Long): State = dbContext.doTransaction {
         val releases = countedReleases(guildId)
         val remaining = (MAX_RELEASES - releases.size).coerceAtLeast(0)

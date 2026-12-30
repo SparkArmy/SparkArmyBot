@@ -7,6 +7,7 @@ import de.sparkarmy.testDb
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.runBlocking
+import net.dv8tion.jda.api.entities.channel.concrete.TextChannel
 import net.dv8tion.jda.api.events.guild.GuildJoinEvent
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
@@ -24,6 +25,23 @@ class GuildJoinListenerTest {
         every { event.guild.iconId } returns null
         every { event.guild.ownerIdLong } returns 2L
         every { event.guild.systemChannel!!.idLong } returns 11L
+        every { event.guild.systemChannel!!.canTalk() } returns true
+    }
+
+    // Added
+    @Test
+    fun `a system channel the bot cannot write in is skipped`() = runBlocking<Unit> {
+        val event = event()
+        val other = mockk<TextChannel>(relaxed = true) {
+            every { idLong } returns 12L
+            every { canTalk() } returns true
+        }
+        every { event.guild.systemChannel!!.canTalk() } returns false
+        every { event.guild.textChannels } returns listOf(other)
+
+        listener.onGuildJoin(event)
+
+        assertEquals(12L, logging.getLogChannel(1L, LogChannelType.GDPR))
     }
 
     @Test

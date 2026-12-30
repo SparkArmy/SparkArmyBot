@@ -54,6 +54,23 @@ class GdprServiceTest {
         assertTrue(stored!!.requestedAt <= Instant.now().toEpochMilli())
     }
 
+    // Added
+    @Test
+    fun `a user has only one open request per server`() = runBlockingTest {
+        val db = testDb()
+        db.createTestSchema()
+        val service = GdprService(db, MessageCache(), UserCacheView(db))
+
+        val first = service.submitRequest(123L, 999L, "reason")
+        assertTrue(first.isNew)
+        assertEquals(GdprService.Submitted(first.id, isNew = false), service.submitRequest(123L, 999L, "reason"))
+        assertTrue(service.submitRequest(123L, 998L, "reason").isNew)
+        assertTrue(service.submitRequest(124L, 999L, "reason").isNew)
+
+        service.processRequest(first.id, 999L, approved = false, processedBy = null)
+        assertTrue(service.submitRequest(123L, 999L, "reason").isNew)
+    }
+
     @Test
     fun `listPending returns only pending requests for the guild, newest first`() = runBlockingTest {
         val db = testDb()

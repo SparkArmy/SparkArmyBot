@@ -5,6 +5,7 @@ import de.sparkarmy.database.table.Guilds
 import de.sparkarmy.jda.interaction.slash.admin.util.ReactionRoleService
 import de.sparkarmy.jda.interaction.slash.admin.util.ReactionRoleLocalization
 import de.sparkarmy.jda.interaction.slash.admin.util.ReactionRoleManager
+import de.sparkarmy.jda.interaction.slash.admin.util.ReactionRoleRules
 import de.sparkarmy.jda.interaction.slash.admin.util.parseMessageId
 import de.sparkarmy.model.GuildFeature
 import dev.freya02.botcommands.jda.ktx.components.TextInput
@@ -91,13 +92,14 @@ class ReactionRoleCommand(
                 child = TextInput(
                     "title", TextInputStyle.SHORT, isRequired = true,
                     placeholder = localizationContext.localizeUser("reactionrole.create_placeholder_title")
-                ) { }
+                    // Added: longer texts could not be saved.
+                ) { maxLength = ReactionRoleRules.MAX_TITLE_LENGTH }
             }
             label(localizationContext.localizeUser("reactionrole.create_label_description")) {
                 child = TextInput(
                     "description", TextInputStyle.PARAGRAPH, isRequired = false,
                     placeholder = localizationContext.localizeUser("reactionrole.create_placeholder_description")
-                ) { }
+                ) { maxLength = ReactionRoleRules.MAX_DESCRIPTION_LENGTH }
             }
             label(
                 localizationContext.localizeUser("reactionrole.create_label_roles"), -1, null,

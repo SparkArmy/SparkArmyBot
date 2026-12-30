@@ -6,10 +6,12 @@ import de.sparkarmy.database.entity.ReactionRole
 import de.sparkarmy.database.table.ReactionRoles
 import de.sparkarmy.jda.interaction.slash.admin.util.ReactionRoleLocalization
 import de.sparkarmy.jda.interaction.slash.admin.util.ReactionRoleManager
+import de.sparkarmy.jda.interaction.slash.admin.util.ReactionRoleRules
 import de.sparkarmy.jda.interaction.slash.admin.util.ReactionRoleService
 import dev.freya02.botcommands.jda.ktx.components.TextInput
 import dev.freya02.botcommands.jda.ktx.coroutines.await
 import dev.freya02.botcommands.jda.ktx.messages.MessageCreate
+import dev.freya02.botcommands.jda.ktx.messages.MessageEdit
 import dev.freya02.botcommands.jda.ktx.messages.editMessage_
 import io.github.freya022.botcommands.api.components.annotations.ComponentData
 import io.github.freya022.botcommands.api.components.annotations.JDAButtonListener
@@ -19,6 +21,7 @@ import io.github.freya022.botcommands.api.core.annotations.Handler
 import io.github.freya022.botcommands.api.core.service.annotations.BService
 import io.github.freya022.botcommands.api.localization.annotations.LocalizationBundle
 import io.github.freya022.botcommands.api.localization.context.AppLocalizationContext
+import io.github.freya022.botcommands.api.localization.context.localizeUser
 import io.github.freya022.botcommands.api.localization.context.replyLocalizedEphemeral
 import io.github.freya022.botcommands.api.modals.ModalEvent
 import io.github.freya022.botcommands.api.modals.Modals
@@ -30,13 +33,17 @@ import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.coroutines.CancellationException
 import net.dv8tion.jda.api.Permission
 import net.dv8tion.jda.api.components.textinput.TextInputStyle
+import net.dv8tion.jda.api.entities.Member
+import net.dv8tion.jda.api.entities.Message
 import net.dv8tion.jda.api.entities.Role
 import net.dv8tion.jda.api.events.channel.ChannelDeleteEvent
 import net.dv8tion.jda.api.events.message.MessageBulkDeleteEvent
 import net.dv8tion.jda.api.events.message.MessageDeleteEvent
 import net.dv8tion.jda.api.interactions.InteractionHook
+import net.dv8tion.jda.api.interactions.callbacks.IReplyCallback
 import org.jetbrains.exposed.v1.core.eq
 import java.util.*
+import java.util.concurrent.ConcurrentHashMap
 
 private val logger = KotlinLogging.logger {}
 
@@ -50,6 +57,9 @@ class ReactionRoleListener(
     private val modals: Modals,
     private val guildCacheView: GuildCacheView
 ) {
+
+    // Added: drafts being published, so clicking twice does not post everything twice.
+    private val publishing: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     @ModalHandler("ReactionRole: create")
     suspend fun onCreate(
@@ -80,6 +90,9 @@ class ReactionRoleListener(
             event.replyUser("reactionrole.channel_not_found").setEphemeral(true).queue()
             return
         }
+
+        // Added: checked before anything is saved.
+        if (!checkRoles(event, member, roleList, localizationContext)) return
 
         val draftGroupId = UUID.randomUUID().toString()
 
@@ -131,6 +144,18 @@ class ReactionRoleListener(
                 }
             }
         ).setEphemeral(true).queue()
+    }
+
+    /** Added: answers and returns false if [member] must not offer all of [roles]. */
+    private fun checkRoles(
+        event: IReplyCallback, member: Member, roles: Collection<Role>, ctx: AppLocalizationContext
+    ): Boolean {
+        val forbidden = ReactionRoleRules.forbidden(member, roles)
+        if (forbidden.isEmpty()) return true
+        event.replyLocalizedEphemeral(
+            ctx, "reactionrole.role_not_allowed", "roles" to forbidden.joinToString(", ") { it.name }
+        ).setAllowedMentions(emptyList<Message.MentionType>()).queue()
+        return false
     }
 
     @JDAButtonListener("ReactionRole: toggle")
@@ -216,21 +241,23 @@ class ReactionRoleListener(
                 label(localizationContext.localizeUser("reactionrole.configure_label_label")) {
                     child = TextInput(
                         "label", TextInputStyle.SHORT, isRequired = false,
-                        placeholder = rr.label, value = rr.label
-                    ) { }
+                        // Changed: no placeholder, it only repeated the value. The limits keep
+                        // Discord and the database from rejecting the text later.
+                        value = rr.label?.ifBlank { null }?.take(ReactionRoleRules.MAX_LABEL_LENGTH)
+                    ) { maxLength = ReactionRoleRules.MAX_LABEL_LENGTH }
                 }
                 label(localizationContext.localizeUser("reactionrole.configure_label_description")) {
                     child = TextInput(
                         "description", TextInputStyle.PARAGRAPH, isRequired = false,
-                        placeholder = rr.description, value = rr.description
-                    ) { }
+                        value = rr.description?.ifBlank { null }?.take(ReactionRoleRules.MAX_ROLE_DESCRIPTION_LENGTH)
+                    ) { maxLength = ReactionRoleRules.MAX_ROLE_DESCRIPTION_LENGTH }
                 }
                 label(localizationContext.localizeUser("reactionrole.configure_label_emoji")) {
                     child = TextInput(
                         "emoji", TextInputStyle.SHORT, isRequired = false,
                         placeholder = localizationContext.localizeUser("reactionrole.configure_placeholder_emoji"),
-                        value = rr.emoji
-                    ) { }
+                        value = rr.emoji?.ifBlank { null }
+                    ) { maxLength = ReactionRoleRules.MAX_EMOJI_LENGTH }
                 }
                 bindTo("ReactionRole: configure_submit", rr.id.value)
             }
@@ -249,6 +276,12 @@ class ReactionRoleListener(
         val guild = event.guild ?: return
         val rr = dbContext.doTransaction { ReactionRole.findById(reactionRoleId) } ?: return
         if (rr.guildId.value != guild.idLong) return
+
+        // Added: with an invalid emoji, neither the draft nor the published message could be shown.
+        if (!emoji.isNullOrBlank() && ReactionRoleRules.parseEmoji(emoji) == null) {
+            event.replyLocalizedEphemeral(localizationContext, "reactionrole.invalid_emoji").queue()
+            return
+        }
 
         manager.configureReactionRole(reactionRoleId, label, description, emoji)
 
@@ -327,15 +360,16 @@ class ReactionRoleListener(
                     child = TextInput(
                         "title", TextInputStyle.SHORT, isRequired = false,
                         placeholder = localizationContext.localizeUser("reactionrole.edit_container_label_title"),
-                        value = container?.title
-                    ) { }
+                        // Changed: blank values cannot be filled in.
+                        value = container?.title?.ifBlank { null }
+                    ) { maxLength = ReactionRoleRules.MAX_TITLE_LENGTH }
                 }
                 label(localizationContext.localizeUser("reactionrole.edit_container_label_description")) {
                     child = TextInput(
                         "description", TextInputStyle.PARAGRAPH, isRequired = false,
                         placeholder = localizationContext.localizeUser("reactionrole.edit_container_label_description"),
-                        value = container?.description
-                    ) { }
+                        value = container?.description?.ifBlank { null }
+                    ) { maxLength = ReactionRoleRules.MAX_DESCRIPTION_LENGTH }
                 }
                 bindTo("ReactionRole: edit_container_submit", draftGroupId)
             }
@@ -364,7 +398,28 @@ class ReactionRoleListener(
             return
         }
 
+        // Added: checked again, the roles may have been moved since, or somebody else created them.
+        val member = event.member ?: return
+        if (!checkRoles(event, member, roles.mapNotNull { guild.getRoleById(it.roleId) }, localizationContext)) return
+
+        if (!publishing.add(draftGroupId)) {
+            event.replyLocalizedEphemeral(localizationContext, "reactionrole.publish_running").queue()
+            return
+        }
+        try {
+            // Added: posting to many channels takes longer than Discord's 3 second reply window.
+            event.deferEdit().await()
+            publish(event, draftGroupId, localizationContext)
+        } finally {
+            publishing.remove(draftGroupId)
+        }
+    }
+
+    /** Changed: own function, answers through the hook as the click was already acknowledged. */
+    private suspend fun publish(event: ButtonEvent, draftGroupId: String, localizationContext: AppLocalizationContext) {
+        val guild = event.guild ?: return
         val container = service.findContainer(guild.idLong, draftGroupId)
+
         val [messageIds, failedChannelIds] = manager.publishDraft(
             draftGroupId,
             localizationContext,
@@ -378,17 +433,16 @@ class ReactionRoleListener(
             }
             // Changed: says so if it was not published at all.
             val key = if (messageIds.isEmpty()) "reactionrole.publish_failed" else "reactionrole.publish_partial_failure"
-            event.replyLocalizedEphemeral(
-                localizationContext, key,
-                "channels" to failedChannels
-            ).queue()
+            event.hook.sendMessage(localizationContext.localizeUser(key, "channels" to failedChannels))
+                .setEphemeral(true)
+                .await()
         } else {
-            event.editMessage_ {
+            event.hook.editOriginal(MessageEdit {
                 container {
                     text(localizationContext.localizeUser("reactionrole.publish_success"))
                 }
                 builder.useComponentsV2(true)
-            }.queue()
+            }).await()
         }
     }
 

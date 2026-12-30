@@ -63,6 +63,9 @@
     "publish_failed": "Ich konnte die Reaction-Role in diesen Kanälen nicht veröffentlichen: {channels}. Prüfe dort bitte meine Rechte und versuche es noch einmal.",
     "publish_no_channels": "Bitte wähle zuerst mindestens einen Ziel-Kanal aus.",
     "publish_not_configured": "Bitte konfiguriere zuerst alle Rollen.",
+    "role_not_allowed": "Diese Rollen kannst du nicht anbieten: {roles}. Sie müssen unter deiner höchsten Rolle und unter der des Bots stehen und dürfen nicht zu einem Bot oder zum Boosten gehören.",
+    "invalid_emoji": "Das ist kein gültiges Emoji, es wurde nichts gespeichert. Bitte gib genau ein Standard-Emoji ein, zum Beispiel 🎮. Eigene Server-Emojis werden nicht unterstützt.",
+    "publish_running": "Diese Reaction-Role wird gerade veröffentlicht, bitte warte einen Moment.",
     "channel_not_found": "Keine gültigen Kanal-IDs gefunden.",
     "publish_roles_header": "Rollen:",
     "toggle": {
@@ -99,7 +102,6 @@
     "not_configured": "Für diesen Kanal existiert keine Catch-Zone-Konfiguration.",
     "list_header": "Catch-Zone-Konfigurationen:",
     "list_empty": "Keine Catch-Zone-Kanäle konfiguriert.",
-    "list_result": "{list}",
     "updated": "Catch-Zone aktualisiert. Die bereits gepostete Nachricht im Kanal wurde nicht geändert.",
     "updated_disabled": "Catch-Zone aktualisiert, sie ist aber weiterhin deaktiviert. Mit /catch-zone create wird sie wieder aktiviert.",
     "role_required": "Diese Aktion benötigt eine Rolle.",
@@ -113,8 +115,7 @@
   "moderationlog": {
     "user_erased": "Gelöschter Benutzer",
     "list_header": "Moderations-Logs:",
-    "list_empty": "Keine Moderations-Logs gefunden.",
-    "list_result": "{list}"
+    "list_empty": "Keine Moderations-Logs gefunden."
   },
   "punishment": {
     "permission_denied": "Du hast für diese Aktion keine Berechtigung.",
@@ -157,9 +158,9 @@
   "gdpr": {
     "permission_denied": "Du hast keine Berechtigung, GDPR-Anfragen zu verwalten.",
     "request_received": "Ihre Löschanfrage wurde erhalten.",
+    "request_pending": "Ihre Löschanfrage #{id} ist noch offen. Sie müssen keine weitere stellen.",
     "list_empty": "Keine offenen Löschanfragen.",
     "list_header": "Offene Löschanfragen:",
-    "list_result": "{list}",
     "invalid_id": "Ungültige Anfrage-ID.",
     "approved": "Anfrage genehmigt und abgeschlossen. Die Daten wurden gelöscht/anonymisiert.",
     "rejected": "Anfrage abgelehnt und abgeschlossen. Es wurden keine Daten gelöscht.",

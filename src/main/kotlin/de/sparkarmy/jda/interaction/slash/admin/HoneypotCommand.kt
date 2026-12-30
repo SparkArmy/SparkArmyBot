@@ -2,6 +2,7 @@ package de.sparkarmy.jda.interaction.slash.admin
 
 import de.sparkarmy.database.entity.Guild
 import de.sparkarmy.database.table.Guilds
+import de.sparkarmy.jda.interaction.replyLines
 import de.sparkarmy.service.honeypot.HoneypotService
 import de.sparkarmy.service.persistence.PersistenceService
 import de.sparkarmy.model.GuildFeature
@@ -353,7 +354,7 @@ class HoneypotCommand(
                 cfg.exemptRoleIds.joinToString(",", prefix = "exempt=") { "<@&$it>" }
             "channel=<#${cfg.channelId}> action=${cfg.action} enabled=$enabled $timeout $exempt".trimEnd()
         }
-        val body = lines.joinToString("\n", prefix = "${localizationContext.localizeUser("honeypot.list_header")}\n")
-        event.replyLocalizedEphemeral(localizationContext, "honeypot.list_result", "list" to body).queue()
+        // Changed: long lists did not fit into one message, and the command failed.
+        event.replyLines(listOf(localizationContext.localizeUser("honeypot.list_header")) + lines)
     }
 }

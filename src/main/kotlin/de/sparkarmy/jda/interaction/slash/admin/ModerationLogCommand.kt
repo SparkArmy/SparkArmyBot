@@ -2,6 +2,7 @@ package de.sparkarmy.jda.interaction.slash.admin
 
 import de.sparkarmy.database.entity.Guild
 import de.sparkarmy.database.table.Guilds
+import de.sparkarmy.jda.interaction.replyLines
 import de.sparkarmy.model.DeletedUser
 import de.sparkarmy.model.GuildFeature
 import de.sparkarmy.service.moderation.ModerationService
@@ -12,7 +13,6 @@ import io.github.freya022.botcommands.api.commands.application.slash.GuildSlashE
 import io.github.freya022.botcommands.api.core.service.annotations.BService
 import io.github.freya022.botcommands.api.localization.annotations.LocalizationBundle
 import io.github.freya022.botcommands.api.localization.context.AppLocalizationContext
-import io.github.freya022.botcommands.api.localization.context.replyLocalizedEphemeral
 import net.dv8tion.jda.api.Permission
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
@@ -72,12 +72,10 @@ class ModerationLogCommand(private val service: ModerationService) : GuildApplic
         }
 
         val header = localizationContext.localizeUser("moderationlog.list_header")
-        val body = if (lines.isEmpty()) {
-            localizationContext.localizeUser("moderationlog.list_empty")
-        } else {
-            (listOf(header) + lines).joinToString("\n")
-        }
-
-        event.replyLocalizedEphemeral(localizationContext, "moderationlog.list_result", "list" to body).queue()
+        // Changed: 50 entries did not fit into one message, and the command failed.
+        event.replyLines(
+            if (lines.isEmpty()) listOf(localizationContext.localizeUser("moderationlog.list_empty"))
+            else listOf(header) + lines
+        )
     }
 }

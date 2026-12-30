@@ -24,6 +24,8 @@ import de.sparkarmy.model.honeypot.DeletionStatus
 import de.sparkarmy.service.logging.MessageCache
 import de.sparkarmy.service.punishment.PunishmentService
 import io.github.freya022.botcommands.api.core.service.annotations.BService
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.dao.id.EntityID
 import org.jetbrains.exposed.v1.core.eq
@@ -50,6 +52,25 @@ class GdprService(
         /** Added: the data can only be erased once all punishments of the user are over. */
         PUNISHMENT_IN_FORCE
     }
+
+    /** @property isNew false if the user already had an open request, which [id] then belongs to */
+    data class Submitted(val id: Long, val isNew: Boolean)
+
+    private val submitting = Mutex()
+
+    /** Added: creates a request, unless the user still has an open one in this guild. */
+    suspend fun submitRequest(userId: Long, guildId: Long, reason: String?): Submitted =
+        // One after the other, so sending the command twice at once does not create two.
+        submitting.withLock {
+            val open = dbContext.doTransaction {
+                DataDeletionRequestEntity.find {
+                    (DataDeletionRequests.userId eq userId) and (DataDeletionRequests.guildId eq guildId) and
+                        (DataDeletionRequests.deletionStatus eq DeletionStatus.PENDING.ordinal)
+                }.firstOrNull()?.id?.value
+            }
+            if (open != null) Submitted(open, isNew = false)
+            else Submitted(createRequest(userId, guildId, reason), isNew = true)
+        }
 
     suspend fun createRequest(userId: Long, guildId: Long?, reason: String?): Long = dbContext.doTransaction {
         val request = DataDeletionRequestEntity.new {

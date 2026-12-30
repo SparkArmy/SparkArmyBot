@@ -76,31 +76,33 @@ object LogMessages {
     /**
      * A user asked for the deletion of their data. Changed: both decisions finish the request.
      * Changed: decided with [buttons], the commands are only mentioned as an alternative.
+     * Changed: [userId] is null in public channels, where the user must not be named.
      */
     fun gdprRequest(
-        userId: Long,
+        userId: Long?,
         requestId: Long,
         requestedAt: Instant,
         buttons: List<ActionRowChildComponent> = emptyList()
     ): MessageCreateData = message(
         "Neue DSGVO / GDPR Löschanfrage", BLUE,
-        "Benutzer" to user(userId),
+        "Benutzer" to userId?.let(::user),
         "Anfrage-ID" to "#$requestId",
         "Zeit" to time(requestedAt),
         footer = "Annehmen löscht die Daten endgültig.\n" +
+            (if (userId == null) "Dieser Kanal ist öffentlich. Von wem die Anfrage ist, zeigt `/gdpr list`.\n" else "") +
             "-# Alternativ: `/gdpr approve $requestId` oder `/gdpr reject $requestId`",
         buttons = buttons
     )
 
     /** Added: replaces [gdprRequest] once the request is closed. */
     fun gdprRequestClosed(
-        userId: Long,
+        userId: Long?,
         requestId: Long,
         requestedAt: Instant,
         approved: Boolean
     ): MessageCreateData = message(
         "DSGVO / GDPR Löschanfrage", if (approved) GREEN else GREY,
-        "Benutzer" to user(userId),
+        "Benutzer" to userId?.let(::user),
         "Anfrage-ID" to "#$requestId",
         "Zeit" to time(requestedAt),
         "Status" to if (approved) "Angenommen und abgeschlossen" else "Abgelehnt und abgeschlossen"

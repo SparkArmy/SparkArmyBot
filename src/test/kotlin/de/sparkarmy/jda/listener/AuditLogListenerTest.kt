@@ -2,6 +2,11 @@ package de.sparkarmy.jda.listener
 
 import de.sparkarmy.jda.listener.AuditLogListener.DerivedAction
 import de.sparkarmy.model.LogChannelType
+import de.sparkarmy.model.GuildFeature
+import de.sparkarmy.database.entity.Guild as GuildEntity
+import de.sparkarmy.service.feature.FeatureService
+import de.sparkarmy.service.honeypot.HoneypotService
+import de.sparkarmy.service.logging.MessageCache
 import de.sparkarmy.model.honeypot.ModerationAction
 import de.sparkarmy.service.logging.LogMessageSender
 import de.sparkarmy.service.logging.LoggingService
@@ -30,7 +35,9 @@ import net.dv8tion.jda.api.requests.restaction.MessageCreateAction
 import net.dv8tion.jda.api.utils.messages.MessageCreateData
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.BeforeEach
 import java.time.OffsetDateTime
+import java.util.EnumSet
 import java.util.concurrent.CompletableFuture
 
 /** Added: translation of audit log entries into moderation actions. */
@@ -99,8 +106,37 @@ class AuditLogListenerTest {
     private val logging = LoggingService(db)
     private val moderation = ModerationService(db)
     private val punishments = PunishmentService(db)
+    private val features = FeatureService(db, logging, HoneypotService(db), MessageCache())
     private val listener =
-        AuditLogListener(moderation, PersistenceService(db), logging, LogMessageSender(), punishments)
+        AuditLogListener(moderation, PersistenceService(db), logging, LogMessageSender(), punishments, features)
+
+    // Added: actions are only saved for servers with one of these features.
+    private suspend fun features(vararg features: GuildFeature) = db.doTransaction {
+        val guild = GuildEntity.findById(1L) ?: GuildEntity.new(1L) { guildName = "Test"; guildOwner = 1 }
+        guild.guildFeatures = EnumSet.noneOf(GuildFeature::class.java).apply { addAll(features) }
+    }
+
+    @BeforeEach
+    fun enable() = runBlocking { features(GuildFeature.MODERATION_LOG) }
+
+    @Test
+    fun `without a feature nothing is saved, but punishments still end`() = runBlocking<Unit> {
+        features(GuildFeature.LOGGING)
+        val channel = textChannel()
+        logging.setLogChannel(1L, 20L, LogChannelType.MODERATION)
+        val tempban = punish(ModerationAction.TEMPBAN)
+        val before = logged()
+
+        listener.onAuditLogEntryCreate(event(entry(ActionType.UNBAN), channel))
+
+        assertEquals(before, logged())
+        assertEquals(true, ended(tempban))
+        verify(timeout = 5000, exactly = 1) { channel.sendMessage(any<MessageCreateData>()) }
+
+        features(GuildFeature.PUNISHMENT)
+        listener.onAuditLogEntryCreate(event(entry(ActionType.UNBAN), channel))
+        assertEquals(before + 1, logged())
+    }
 
     private suspend fun logged() = moderation.listLogs(1L, 50, includeReverted = true).size
 

@@ -16,7 +16,7 @@ import io.github.freya022.botcommands.api.localization.context.AppLocalizationCo
 import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.coroutines.CancellationException
 import net.dv8tion.jda.api.components.actionrow.ActionRowChildComponent
-import net.dv8tion.jda.api.entities.emoji.Emoji
+import net.dv8tion.jda.api.entities.Message
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.dao.id.EntityID
 import org.jetbrains.exposed.v1.core.eq
@@ -62,9 +62,11 @@ class ReactionRoleManager(
     ) {
         suspendTransaction {
             val rr = ReactionRole.findById(reactionRoleId) ?: return@suspendTransaction
-            if (label != null) rr.label = label
-            if (description != null) rr.description = description
-            if (emoji != null) rr.emoji = emoji
+            // Changed: an emptied field clears the value. Blank texts used to be saved, and the form
+            // could not be opened again, as fields cannot be filled with them.
+            rr.label = label?.trim()?.ifEmpty { null }
+            rr.description = description?.trim()?.ifEmpty { null }
+            rr.emoji = emoji?.trim()?.ifEmpty { null }
             rr.isConfigured = true
         }
     }
@@ -266,15 +268,11 @@ class ReactionRoleManager(
             if (rows.size >= MAX_ROWS) break
 
             val roleName = context.jda.getRoleById(role.roleId)?.name ?: role.roleId.toString()
-            val label = role.buttonText ?: roleName
-
+            // Changed: shortened, role names can be longer than the text of a button.
+            val label = (role.buttonText ?: roleName).take(ReactionRoleRules.MAX_LABEL_LENGTH)
             val button = buttons.secondary(label)
-                .withEmoji(
-                    when {
-                        !role.emoji.isNullOrEmpty() -> role.emoji?.let { Emoji.fromUnicode(it) }
-                        else -> null
-                    }
-                )
+                // Changed: invalid emojis saved earlier are left out, Discord rejected the message.
+                .withEmoji(ReactionRoleRules.parseEmoji(role.emoji))
                 .persistent {
                     bindTo("ReactionRole: toggle", role.id.value)
                 }
@@ -304,17 +302,14 @@ class ReactionRoleManager(
             if (rows.size >= MAX_ROWS) break
 
             val roleName = context.jda.getRoleById(role.roleId)?.name ?: role.roleId.toString()
-            val label = role.label ?: roleName
+            // Changed: as above. Blank labels were possible before.
+            val label = (role.label?.ifBlank { null } ?: roleName).take(ReactionRoleRules.MAX_LABEL_LENGTH)
 
             val styleButton = when {
                 role.isConfigured == true -> buttons.success(label)
                 else -> buttons.secondary(label)
             }
-            val withEmoji = if (!role.emoji.isNullOrEmpty()) {
-                styleButton.withEmoji(Emoji.fromUnicode(role.emoji.orEmpty()))
-            } else {
-                styleButton
-            }
+            val withEmoji = styleButton.withEmoji(ReactionRoleRules.parseEmoji(role.emoji))
             val button = withEmoji.persistent {
                 bindTo("ReactionRole: configure", role.id.value)
             }
@@ -344,8 +339,9 @@ class ReactionRoleManager(
         localizationContext: AppLocalizationContext
     ): String {
         return buildString {
-            title?.let { appendLine(it); appendLine() }
-            description?.let { appendLine(it); appendLine() }
+            // Changed: nothing instead of empty lines if they were cleared.
+            title?.ifBlank { null }?.let { appendLine(it); appendLine() }
+            description?.ifBlank { null }?.let { appendLine(it); appendLine() }
             appendLine(localizationContext.localizeUser("reactionrole.publish_roles_header"))
             roles.forEach { r ->
                 val role = context.jda.getRoleById(r.roleId)
@@ -353,7 +349,10 @@ class ReactionRoleManager(
                 val emojiPart = r.emoji?.takeIf { it.isNotEmpty() }?.let { "$it " }.orEmpty()
                 val labelPart = r.label?.takeIf { it.isNotEmpty() }?.let { " — $it" }.orEmpty()
                 appendLine("- $emojiPart$name$labelPart")
+                // Added: the description could be entered, but was shown nowhere. In one line, as a
+                // line break would end the list.
+                r.description?.ifBlank { null }?.let { appendLine("  ${it.replace('\n', ' ')}") }
             }
-        }
+        }.take(Message.MAX_CONTENT_LENGTH_COMPONENT_V2)
     }
 }

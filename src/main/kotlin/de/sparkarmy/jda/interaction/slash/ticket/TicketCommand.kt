@@ -4,6 +4,7 @@ import de.sparkarmy.database.entity.Guild
 import de.sparkarmy.database.table.Guilds
 import de.sparkarmy.model.GuildFeature
 import de.sparkarmy.service.archive.ArchiveService
+import de.sparkarmy.model.ticket.TicketMode
 import de.sparkarmy.service.ticket.TicketManager
 import de.sparkarmy.service.ticket.TicketManager.Problem
 import de.sparkarmy.service.ticket.TicketMessages
@@ -393,7 +394,9 @@ class TicketCommand(
         val hook = event.deferReply(true).await()
         val ticket = find(hook, event.member, id, localizationContext) ?: return
         // Added: otherwise restoring the channel later would bring back the permissions of the closed ticket.
-        if (ticket.channelId?.let { archiveService.find(it) } != null) return answer(hook, localizationContext, "ticket.is_archived")
+        // Changed: a thread is archived together with the channel above it, nobody could write in it.
+        val parentId = ticket.parentId.takeIf { ticket.mode == TicketMode.THREAD }
+        if (listOfNotNull(ticket.channelId, parentId).any { archiveService.find(it) != null }) return answer(hook, localizationContext, "ticket.is_archived")
         val problem = ticketManager.reopen(event.guild, ticket, event.member)
         if (problem != null) answer(hook, localizationContext, problem.key)
         else answer(hook, localizationContext, "ticket.reopened", "id" to id)

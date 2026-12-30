@@ -58,6 +58,11 @@ class FeatureService(
         Guild.findById(guildId)?.guildFeatures?.contains(feature) == true
     }
 
+    /** Added: whether at least one of [features] is active. */
+    suspend fun isAnyActive(guildId: Long, features: Set<GuildFeature>): Boolean = dbContext.doTransaction {
+        Guild.findById(guildId)?.guildFeatures?.any { it in features } == true
+    }
+
     suspend fun state(guildId: Long): State = dbContext.doTransaction {
         val releases = countedReleases(guildId)
         val remaining = (MAX_RELEASES - releases.size).coerceAtLeast(0)

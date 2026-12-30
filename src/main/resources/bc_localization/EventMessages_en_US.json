@@ -63,6 +63,9 @@
     "publish_failed": "I could not publish the reaction role in these channels: {channels}. Please check my permissions there and try again.",
     "publish_no_channels": "Please select at least one target channel first.",
     "publish_not_configured": "Please configure all roles first.",
+    "role_not_allowed": "You cannot offer these roles: {roles}. They have to be below your highest role and the one of the bot, and must not belong to a bot or to boosting.",
+    "invalid_emoji": "That is not a valid emoji, nothing was saved. Please enter exactly one standard emoji, for example 🎮. Custom server emojis are not supported.",
+    "publish_running": "This reaction role is being published right now, please wait a moment.",
     "channel_not_found": "No valid channel IDs found.",
     "publish_roles_header": "Roles:",
     "toggle": {
@@ -99,7 +102,6 @@
     "not_configured": "No catch zone config exists for this channel.",
     "list_header": "Catch zone configurations:",
     "list_empty": "No catch zone channels configured.",
-    "list_result": "{list}",
     "updated": "Catch zone updated. The message already posted in the channel was not changed.",
     "updated_disabled": "Catch zone updated, but it is still disabled. Use /catch-zone create to activate it again.",
     "role_required": "This action requires a role.",
@@ -113,8 +115,7 @@
   "moderationlog": {
     "user_erased": "Deleted user",
     "list_header": "Moderation logs:",
-    "list_empty": "No moderation logs found.",
-    "list_result": "{list}"
+    "list_empty": "No moderation logs found."
   },
   "punishment": {
     "permission_denied": "You do not have permission for this action.",
@@ -157,9 +158,9 @@
   "gdpr": {
     "permission_denied": "You do not have permission to manage GDPR requests.",
     "request_received": "Your data deletion request has been received.",
+    "request_pending": "Your data deletion request #{id} is still open. You do not need to send another one.",
     "list_empty": "No pending deletion requests.",
     "list_header": "Pending deletion requests:",
-    "list_result": "{list}",
     "invalid_id": "Invalid request ID.",
     "approved": "Request approved and closed. The data has been deleted/anonymized.",
     "rejected": "Request rejected and closed. No data was deleted.",

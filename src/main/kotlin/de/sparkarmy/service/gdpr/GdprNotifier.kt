@@ -11,6 +11,7 @@ import io.github.freya022.botcommands.api.core.service.annotations.BService
 import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.coroutines.CancellationException
 import net.dv8tion.jda.api.JDA
+import net.dv8tion.jda.api.Permission
 import net.dv8tion.jda.api.components.actionrow.ActionRowChildComponent
 import net.dv8tion.jda.api.entities.Guild
 import net.dv8tion.jda.api.entities.channel.middleman.GuildMessageChannel
@@ -40,10 +41,11 @@ class GdprNotifier(
         request: DataDeletionRequestEntity,
         buttons: List<ActionRowChildComponent>
     ) = bestEffort("announce", request, guild) {
-        val message = LogMessages.gdprRequest(
-            request.userId, request.id.value, Instant.ofEpochMilli(request.requestedAt), buttons
-        )
-        val sent = postToGdprChannel(guild, request.id.value, message) ?: return@bestEffort
+        val sent = postToGdprChannel(guild, request.id.value) { channel ->
+            LogMessages.gdprRequest(
+                shownUser(request, channel), request.id.value, Instant.ofEpochMilli(request.requestedAt), buttons
+            )
+        } ?: return@bestEffort
         service.setLogMessage(request.id.value, sent.channel.idLong, sent.message.idLong)
     }
 
@@ -66,7 +68,7 @@ class GdprNotifier(
             adminId = adminId.takeIf { it != request.userId },
             requesterInformed = requesterInformed
         )
-        postToGdprChannel(guild, request.id.value, message)
+        postToGdprChannel(guild, request.id.value) { message }
     }
 
     /** Removes the buttons from the stored log message of a closed [request]. */
@@ -77,13 +79,22 @@ class GdprNotifier(
         val channelId = request.logChannelId ?: return@bestEffort
         val messageId = request.logMessageId ?: return@bestEffort
         val channel = guild.getChannelById(GuildMessageChannel::class.java, channelId) ?: return@bestEffort
-        logMessageSender.edit(channel, messageId, closedMessage(request))
+        logMessageSender.edit(channel, messageId, closedMessage(request, channel))
     }
 
     /** The log message of a closed [request], which no longer has buttons. */
-    fun closedMessage(request: DataDeletionRequestEntity): MessageCreateData = LogMessages.gdprRequestClosed(
-        request.userId, request.id.value, Instant.ofEpochMilli(request.requestedAt), isApproved(request)
+    fun closedMessage(
+        request: DataDeletionRequestEntity, channel: GuildMessageChannel
+    ): MessageCreateData = LogMessages.gdprRequestClosed(
+        shownUser(request, channel), request.id.value, Instant.ofEpochMilli(request.requestedAt), isApproved(request)
     )
+
+    /**
+     * Added: null in channels everyone can see. That somebody wants their data erased is personal data
+     * itself, and the fallback channels are usually public.
+     */
+    private fun shownUser(request: DataDeletionRequestEntity, channel: GuildMessageChannel): Long? =
+        request.userId.takeUnless { channel.guild.publicRole.hasPermission(channel, Permission.VIEW_CHANNEL) }
 
     /**
      * Tells the requester by DM how [request] was decided. Changed: returns whether that worked, so
@@ -145,12 +156,13 @@ class GdprNotifier(
      * Changed: the fallback is only persisted if no GDPR channel is configured. It used to replace
      * a configured one, so a short permission problem redirected all later requests for good.
      * Changed: takes the guild instead of the event and is internal, so it can be tested.
-     * Changed: takes the message, as the outcome of a request is posted here as well.
+     * Changed: takes the message, as the outcome of a request is posted here as well. It is created
+     * per channel, as it contains less in public ones.
      */
     internal suspend fun postToGdprChannel(
         guild: Guild,
         requestId: Long,
-        message: MessageCreateData
+        message: (GuildMessageChannel) -> MessageCreateData
     ) : LogMessageSender.Sent? {
         val guildId = guild.idLong
 
@@ -171,7 +183,7 @@ class GdprNotifier(
 
         // Changed: posted as a container through the channel's webhook. Awaited instead of queued,
         // because the channel actually used is persisted below.
-        val sent = logMessageSender.send(candidates, message)
+        val sent = candidates.firstNotNullOfOrNull { logMessageSender.send(listOf(it), message(it)) }
         if (sent == null) {
             logger.warn { "Could not deliver GDPR notification for request $requestId in guild $guildId" }
             return null

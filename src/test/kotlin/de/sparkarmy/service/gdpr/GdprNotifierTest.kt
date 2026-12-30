@@ -48,7 +48,7 @@ class GdprNotifierTest {
     private val service = GdprService(db, MessageCache(), UserCacheView(db))
     private val notifier = GdprNotifier(service, logging, LogMessageSender())
 
-    private fun textChannel(id: Long, canTalk: Boolean = true) = mockk<TextChannel> {
+    private fun textChannel(id: Long, canTalk: Boolean = true, public: Boolean = false) = mockk<TextChannel> {
         val create = mockk<MessageCreateAction> {
             every { setAllowedMentions(any()) } returns this
             every { submit(true) } returns CompletableFuture.completedFuture(mockk<Message> { every { idLong } returns 99L })
@@ -57,6 +57,7 @@ class GdprNotifierTest {
         every { canTalk() } returns canTalk
         every { guild.idLong } returns 1L
         every { guild.selfMember.hasPermission(any<GuildChannel>(), Permission.MANAGE_WEBHOOKS) } returns false
+        every { guild.publicRole.hasPermission(any<GuildChannel>(), Permission.VIEW_CHANNEL) } returns public
         every { sendMessage(any<MessageCreateData>()) } returns create
     }
 
@@ -85,7 +86,7 @@ class GdprNotifierTest {
         val system = textChannel(11L)
         logging.setLogChannel(1L, 20L, LogChannelType.GDPR)
 
-        notifier.postToGdprChannel(guild(system, configured), 3L, LogMessages.gdprRequest(2L, 3L, Instant.EPOCH))
+        notifier.postToGdprChannel(guild(system, configured), 3L) { LogMessages.gdprRequest(2L, 3L, Instant.EPOCH) }
 
         configured.verifyPosts(1)
         system.verifyPosts(0)
@@ -98,7 +99,7 @@ class GdprNotifierTest {
 
         for (configured in listOf(textChannel(20L, canTalk = false), null)) {
             val system = textChannel(11L)
-            notifier.postToGdprChannel(guild(system, configured), 3L, LogMessages.gdprRequest(2L, 3L, Instant.EPOCH))
+            notifier.postToGdprChannel(guild(system, configured), 3L) { LogMessages.gdprRequest(2L, 3L, Instant.EPOCH) }
             system.verifyPosts(1)
             assertEquals(20L, stored())
         }
@@ -108,7 +109,7 @@ class GdprNotifierTest {
     fun `without a configured channel the fallback is stored`() = runBlocking<Unit> {
         val system = textChannel(11L)
 
-        notifier.postToGdprChannel(guild(system), 3L, LogMessages.gdprRequest(2L, 3L, Instant.EPOCH))
+        notifier.postToGdprChannel(guild(system), 3L) { LogMessages.gdprRequest(2L, 3L, Instant.EPOCH) }
 
         system.verifyPosts(1)
         assertEquals(11L, stored())
@@ -166,6 +167,29 @@ class GdprNotifierTest {
         service.processRequest(requestId, 1L, approved = false, processedBy = 7L)
         notifier.closeRequestMessage(guild, service.getRequest(requestId, 1L)!!)
         assertEquals(0, rows(edited.single().components.single() as Container))
+    }
+
+    // Added
+    @Test
+    fun `the requester is only named in channels which are not public`() = runBlocking<Unit> {
+        val requestId = service.createRequest(4242L, 1L, "reason")
+        val request = service.getRequest(requestId, 1L)!!
+
+        for (public in listOf(true, false)) {
+            val sent = mutableListOf<MessageCreateData>()
+            val channel = textChannel(11L, public = public)
+            val action = channel.sendMessage(LogMessages.dropped(1))
+            every { channel.sendMessage(capture(sent)) } returns action
+
+            notifier.announceRequest(guild(channel), request, emptyList())
+
+            for (message in sent + notifier.closedMessage(request, channel)) {
+                val text = (message.components.single() as Container).components
+                    .filterIsInstance<TextDisplay>().joinToString("\n") { it.content }
+                assertTrue("#$requestId" in text)
+                assertEquals(!public, "4242" in text)
+            }
+        }
     }
 
     private fun rows(container: Container) = container.components.filterIsInstance<ActionRow>().size

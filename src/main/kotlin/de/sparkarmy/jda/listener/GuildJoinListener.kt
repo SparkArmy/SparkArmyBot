@@ -8,7 +8,6 @@ import io.github.freya022.botcommands.api.core.annotations.BEventListener
 import io.github.freya022.botcommands.api.core.annotations.BEventListener.RunMode
 import io.github.freya022.botcommands.api.core.service.annotations.BService
 import io.github.oshai.kotlinlogging.KotlinLogging
-import net.dv8tion.jda.api.Permission
 import net.dv8tion.jda.api.entities.Guild
 import net.dv8tion.jda.api.entities.Member
 import net.dv8tion.jda.api.entities.channel.concrete.TextChannel
@@ -62,9 +61,9 @@ class GuildJoinListener(
      * the bot can send messages in. Null if none is usable.
      */
     private fun resolveNotificationChannel(guild: Guild): TextChannel? {
-        guild.systemChannel?.let { return it }
-        return guild.textChannels.firstOrNull { channel ->
-            guild.getSelfMember().getPermissions(channel).contains(Permission.MESSAGE_SEND)
-        }
+        // Changed: only if the bot can write there. Sending threw an error otherwise, and no GDPR
+        // channel was saved. canTalk also checks if the bot can see the channel.
+        guild.systemChannel?.takeIf { it.canTalk() }?.let { return it }
+        return guild.textChannels.firstOrNull { it.canTalk() }
     }
 }

@@ -1,6 +1,7 @@
 package de.sparkarmy.jda.interaction.slash.admin
 
 import de.sparkarmy.data.cache.UserCacheView
+import de.sparkarmy.jda.interaction.replyLines
 import de.sparkarmy.model.honeypot.DeletionStatus
 import de.sparkarmy.service.feedback.FeedbackManager
 import de.sparkarmy.service.gdpr.GdprNotifier
@@ -104,14 +105,18 @@ class GdprCommand(
         val guildId = event.guild.idLong
 
         userCacheView.save(event.user)
-        val requestId = service.createRequest(userId, guildId, "User-initierte Löschanfrage via /gdpr delete-my-data")
+        // Changed: only one open request per user, the GDPR channel could be flooded otherwise.
+        val [requestId, isNew] = service.submitRequest(userId, guildId, "User-initierte Löschanfrage via /gdpr delete-my-data")
 
         // Changed: reply before notifying, creating the webhook may take longer than Discord's
         // 3 second reply window.
-        event.replyLocalizedEphemeral(localizationContext, "gdpr.request_received").queue()
+        val key = if (isNew) "gdpr.request_received" else "gdpr.request_pending"
+        event.replyLocalizedEphemeral(localizationContext, key, "id" to requestId).queue()
 
         // Changed: the message has buttons to decide the request. Failures are only logged.
         val request = service.getRequest(requestId, guildId) ?: return
+        // Added: an open request is only posted again if that did not work the first time.
+        if (request.logMessageId != null) return
         notifier.announceRequest(event.guild, request, requestButtons(requestId))
     }
 
@@ -133,8 +138,8 @@ class GdprCommand(
             val requested = java.time.Instant.ofEpochMilli(req.requestedAt).toString()
             "#${req.id.value} user=${req.userId} $requested"
         }
-        val body = lines.joinToString("\n", prefix = "${localizationContext.localizeUser("gdpr.list_header")}\n")
-        event.replyLocalizedEphemeral(localizationContext, "gdpr.list_result", "list" to body).queue()
+        // Changed: long lists did not fit into one message, and the command failed.
+        event.replyLines(listOf(localizationContext.localizeUser("gdpr.list_header")) + lines)
     }
 
     suspend fun approve(
@@ -350,7 +355,7 @@ class GdprCommand(
         try {
             // Also if the request was closed before, its message still had buttons in that case.
             // Works for messages of a deleted webhook too, unlike editing by the stored id.
-            logEvent.hook.editOriginal(MessageEditData.fromCreateData(notifier.closedMessage(request)))
+            logEvent.hook.editOriginal(MessageEditData.fromCreateData(notifier.closedMessage(request, logEvent.guildChannel)))
                 .setAllowedMentions(emptyList<Message.MentionType>())
                 .await()
             // The buttons are gone, so their data is not needed anymore.

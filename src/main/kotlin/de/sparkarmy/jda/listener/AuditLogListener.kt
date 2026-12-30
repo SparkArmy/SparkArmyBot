@@ -2,9 +2,11 @@ package de.sparkarmy.jda.listener
 
 import com.github.benmanes.caffeine.cache.Caffeine
 import com.github.benmanes.caffeine.cache.Scheduler
+import de.sparkarmy.model.GuildFeature
 import de.sparkarmy.model.LogChannelType
 import de.sparkarmy.model.honeypot.LogSource
 import de.sparkarmy.model.honeypot.ModerationAction
+import de.sparkarmy.service.feature.FeatureService
 import de.sparkarmy.service.logging.LogMessageSender
 import de.sparkarmy.service.logging.LogMessages
 import de.sparkarmy.service.logging.LoggingService
@@ -41,7 +43,9 @@ class AuditLogListener(
     private val loggingService: LoggingService,
     private val logMessageSender: LogMessageSender,
     // Added: punishments end if somebody lifts them by hand.
-    private val punishmentService: PunishmentService
+    private val punishmentService: PunishmentService,
+    // Added: decides whether the actions are saved.
+    private val featureService: FeatureService
 ) {
 
     // Added: whether an executor is a bot. Saves a request per role change of a busy bot.
@@ -76,30 +80,35 @@ class AuditLogListener(
 
         val targetUserId = entry.targetIdLong
 
-        // Satisfy FK constraints before writing the moderation log row.
-        persistenceService.ensureGuild(guildId)
-        persistenceService.ensureUser(targetUserId)
-        executorUserId?.let { persistenceService.ensureUser(it) }
+        // Added: only saved for the features which show or use the actions. They were saved on every
+        // server before, although nobody had asked for it there.
+        if (featureService.isAnyActive(guildId, STORING_FEATURES)) {
+            // Satisfy FK constraints before writing the moderation log row.
+            persistenceService.ensureGuild(guildId)
+            persistenceService.ensureUser(targetUserId)
+            executorUserId?.let { persistenceService.ensureUser(it) }
 
-        // Changed: the duplicate check without time window is gone, it only ever let the
-        // first event per user and action type through.
-        for (derived in actions) {
-            moderationService.logAction(
-                ModerationService.LogEntry(
-                    guildId = guildId,
-                    targetUserId = targetUserId,
-                    executorUserId = executorUserId,
-                    source = LogSource.AUDIT_LOG,
-                    actionType = derived.action,
-                    roleId = derived.roleId,
-                    reason = entry.reason,
-                    durationMinutes = derived.durationMinutes
+            // Changed: the duplicate check without time window is gone, it only ever let the
+            // first event per user and action type through.
+            for (derived in actions) {
+                moderationService.logAction(
+                    ModerationService.LogEntry(
+                        guildId = guildId,
+                        targetUserId = targetUserId,
+                        executorUserId = executorUserId,
+                        source = LogSource.AUDIT_LOG,
+                        actionType = derived.action,
+                        roleId = derived.roleId,
+                        reason = entry.reason,
+                        durationMinutes = derived.durationMinutes
+                    )
                 )
-            )
 
-            logger.info {
-                "Audit-Log entry captured: ${derived.action} for target user $targetUserId " +
-                        "by executor ${executorUserId ?: "unknown"} in guild $guildId"
+                // Changed: debug instead of info, one line per action floods the console and names users.
+                logger.debug {
+                    "Audit-Log entry captured: ${derived.action} for target user $targetUserId " +
+                            "by executor ${executorUserId ?: "unknown"} in guild $guildId"
+                }
             }
         }
 
@@ -186,6 +195,9 @@ class AuditLogListener(
     }
 
     companion object {
+        /** Added: /moderation-log lists the actions, /punishment forgive takes them back. */
+        private val STORING_FEATURES = setOf(GuildFeature.MODERATION_LOG, GuildFeature.PUNISHMENT)
+
         /** Translates an audit log entry into the moderation actions it describes. */
         internal fun deriveActions(entry: AuditLogEntry): List<DerivedAction> = when (entry.type) {
             ActionType.BAN -> listOf(DerivedAction(ModerationAction.BAN))

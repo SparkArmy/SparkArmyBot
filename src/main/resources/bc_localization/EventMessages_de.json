@@ -295,5 +295,46 @@
     "open_ticket": "In diesem Kanal ist ein offenes Ticket. Schließe es zuerst.",
     "wrong_type": "Archivieren lassen sich nur Text-, Ankündigungs- und Forumkanäle.",
     "failed": "Discord hat die Änderung abgelehnt. Versuche es bitte später noch einmal."
+  },
+  "features": {
+    "permission_denied": "Dafür brauchst du Administratorrechte.",
+    "title": "Features",
+    "intro": "Wähle im Menü alle Features aus, die eingeschaltet sein sollen. Erst der Button ganz unten übernimmt die Auswahl.",
+    "placeholder": "Eingeschaltete Features",
+    "release_button": "Freigeben",
+    "will_enable": "*wird eingeschaltet*",
+    "will_disable": "*wird ausgeschaltet*",
+    "remaining": "Die Befehle lassen sich {max}-mal in 24 Stunden aktualisieren. Übrig: **{count}**",
+    "limit_reached": "Die Befehle wurden schon zweimal in 24 Stunden aktualisiert. Wieder möglich: {time}",
+    "label": {
+      "MOD_TICKET": "Tickets",
+      "FEEDBACK": "Feedback",
+      "PUNISHMENT": "Strafen",
+      "REACTIONROLE": "Reaction-Roles",
+      "HONEYPOT": "Catch-Zone",
+      "LOGGING": "Logs",
+      "MODERATION_LOG": "Moderations-Log",
+      "NOTIFICATIONS": "Benachrichtigungen",
+      "ARCHIVE": "Archiv"
+    },
+    "about": {
+      "MOD_TICKET": "Anfragen an das Team",
+      "FEEDBACK": "Vorschläge mit Abstimmung",
+      "PUNISHMENT": "Verwarnen, stummschalten, bannen",
+      "REACTIONROLE": "Rollen per Button",
+      "HONEYPOT": "Falle für Spam-Konten",
+      "LOGGING": "Meldungen in Log-Kanälen",
+      "MODERATION_LOG": "Liste der Moderationsaktionen",
+      "NOTIFICATIONS": "Neues von YouTube und Twitch",
+      "ARCHIVE": "Kanäle archivieren"
+    },
+    "result": {
+      "RELEASED": "✅ Übernommen, die Befehle sind aktualisiert. Siehst du noch die alten, lade Discord mit Strg+R neu.",
+      "UNCHANGED": "Es hat sich nichts geändert.",
+      "OUTDATED": "⚠️ Die Features wurden inzwischen geändert. Hier ist der aktuelle Stand, bitte wähle neu.",
+      "LIMIT_REACHED": "⚠️ Nicht übernommen, das Limit ist erreicht.",
+      "BUSY": "⚠️ Die Befehle dieses Servers werden gerade aktualisiert. Versuche es gleich noch einmal.",
+      "FAILED": "❌ Discord hat die Befehle nicht angenommen. Es gilt weiter der bisherige Stand, der Versuch zählt nicht."
+    }
   }
 }

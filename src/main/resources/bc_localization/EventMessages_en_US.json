@@ -295,5 +295,46 @@
     "open_ticket": "There is an open ticket in this channel. Close it first.",
     "wrong_type": "Only text, announcement and forum channels can be archived.",
     "failed": "Discord rejected the change. Please try again later."
+  },
+  "features": {
+    "permission_denied": "You need administrator permissions for that.",
+    "title": "Features",
+    "intro": "Choose all features in the menu which should be turned on. Only the button at the bottom applies your choice.",
+    "placeholder": "Active features",
+    "release_button": "Apply",
+    "will_enable": "*will be turned on*",
+    "will_disable": "*will be turned off*",
+    "remaining": "The commands can be updated {max} times in 24 hours. Left: **{count}**",
+    "limit_reached": "The commands were already updated twice in 24 hours. Possible again: {time}",
+    "label": {
+      "MOD_TICKET": "Tickets",
+      "FEEDBACK": "Feedback",
+      "PUNISHMENT": "Punishments",
+      "REACTIONROLE": "Reaction roles",
+      "HONEYPOT": "Catch zone",
+      "LOGGING": "Logs",
+      "MODERATION_LOG": "Moderation log",
+      "NOTIFICATIONS": "Notifications",
+      "ARCHIVE": "Archive"
+    },
+    "about": {
+      "MOD_TICKET": "Requests to the team",
+      "FEEDBACK": "Suggestions with votes",
+      "PUNISHMENT": "Warn, mute, ban",
+      "REACTIONROLE": "Roles by button",
+      "HONEYPOT": "Trap for spam accounts",
+      "LOGGING": "Messages in log channels",
+      "MODERATION_LOG": "List of moderation actions",
+      "NOTIFICATIONS": "News from YouTube and Twitch",
+      "ARCHIVE": "Archive channels"
+    },
+    "result": {
+      "RELEASED": "✅ Applied, the commands are updated. If you still see the old ones, reload Discord with Ctrl+R.",
+      "UNCHANGED": "Nothing changed.",
+      "OUTDATED": "⚠️ The features were changed in the meantime. This is the current state, please choose again.",
+      "LIMIT_REACHED": "⚠️ Not applied, the limit is reached.",
+      "BUSY": "⚠️ The commands of this server are being updated right now. Try again in a moment.",
+      "FAILED": "❌ Discord did not accept the commands. Everything is as before, and the attempt does not count."
+    }
   }
 }

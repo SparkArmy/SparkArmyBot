@@ -262,6 +262,14 @@ fun testDb(): DBContext {
                     gld_features INTEGER
                 )
             """.trimIndent())
+            // Added: as in V0.8.0.0.
+            stmt.execute("""
+                CREATE TABLE IF NOT EXISTS table_feature_release (
+                    pk_ffr_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                    ffr_guild_id BIGINT NOT NULL,
+                    ffr_released_at BIGINT NOT NULL
+                )
+            """.trimIndent())
             // Added: honeypot table as in V0.3.0.0 and V0.3.2.0, with a boolean hpc_enabled.
             stmt.execute("""
                 CREATE TABLE IF NOT EXISTS table_honeypot_config (

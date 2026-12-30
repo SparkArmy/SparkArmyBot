@@ -105,7 +105,8 @@ class HoneypotService(private val dbContext: DBContext) {
         enabled.filter { it.guildId in featureGuilds }.associateBy { it.channelId }
     }
 
-    private fun invalidate() {
+    // Changed: also called by /features, so that turning the feature on or off takes effect at once.
+    fun invalidate() {
         cacheVersion.incrementAndGet()
     }
 

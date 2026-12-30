@@ -399,6 +399,15 @@ object LogMessages {
         "Zeit" to time(Instant.now())
     )
 
+    /** Added: features were turned on or off with /features. */
+    fun features(enabled: List<String>, disabled: List<String>, userId: Long): MessageCreateData = message(
+        "Features geändert", BLUE,
+        "Eingeschaltet" to enabled.joinToString(", ").ifEmpty { null },
+        "Ausgeschaltet" to disabled.joinToString(", ").ifEmpty { null },
+        "Ausgeführt von" to user(userId),
+        "Zeit" to time(Instant.now())
+    )
+
     /** [count] messages were not posted because too many arrived at once. */
     fun dropped(count: Int): MessageCreateData = message(
         "Log-Meldungen ausgelassen", GREY,

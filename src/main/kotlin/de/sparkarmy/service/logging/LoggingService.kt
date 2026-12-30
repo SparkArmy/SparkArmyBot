@@ -108,7 +108,8 @@ class LoggingService(private val dbContext: DBContext) {
         Settings(enabled, channels, version, TimeSource.Monotonic.markNow())
     }
 
-    private fun invalidate() {
+    // Changed: also called by /features, so that turning the feature on or off takes effect at once.
+    fun invalidate() {
         cacheVersion.incrementAndGet()
     }
 }

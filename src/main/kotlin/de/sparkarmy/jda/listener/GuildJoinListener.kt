@@ -4,6 +4,7 @@ import de.sparkarmy.data.DBContext
 import de.sparkarmy.data.cache.GuildCacheView
 import de.sparkarmy.model.LogChannelType
 import de.sparkarmy.service.logging.LoggingService
+import de.sparkarmy.service.retention.GuildRetentionService
 import io.github.freya022.botcommands.api.core.annotations.BEventListener
 import io.github.freya022.botcommands.api.core.annotations.BEventListener.RunMode
 import io.github.freya022.botcommands.api.core.service.annotations.BService
@@ -20,6 +21,7 @@ class GuildJoinListener(
     private val dbContext: DBContext,
     private val guildCacheView: GuildCacheView,
     private val loggingService: LoggingService,
+    private val retention: GuildRetentionService,
 ) {
 
     @BEventListener(mode = RunMode.ASYNC)
@@ -29,6 +31,8 @@ class GuildJoinListener(
         dbContext.doTransaction {
             guildCacheView.save(guild)
         }
+        // Added: the data of a server the bot returned to is kept.
+        retention.markPresent(guild.idLong)
 
         val channel = resolveNotificationChannel(guild)
         if (channel == null) {

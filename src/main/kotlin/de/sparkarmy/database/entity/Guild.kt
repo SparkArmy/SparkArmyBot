@@ -14,5 +14,7 @@ class Guild(id: EntityID<Long>): Entity<Long>(id) {
     var guildOwner by Guilds.guildOwnerId
     var guildFlags by Guilds.guildFlags
     var guildFeatures by Guilds.features
+    // Added
+    var leftAt by Guilds.leftAt
 //    var guildPunishmentConfig by optionalRelated(GuildPunishmentConfig)
 }

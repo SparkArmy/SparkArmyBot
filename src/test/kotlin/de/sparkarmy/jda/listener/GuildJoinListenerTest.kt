@@ -1,8 +1,10 @@
 package de.sparkarmy.jda.listener
 
 import de.sparkarmy.data.cache.GuildCacheView
+import de.sparkarmy.data.cache.UserCacheView
 import de.sparkarmy.model.LogChannelType
 import de.sparkarmy.service.logging.LoggingService
+import de.sparkarmy.service.retention.GuildRetentionService
 import de.sparkarmy.testDb
 import io.mockk.every
 import io.mockk.mockk
@@ -17,7 +19,9 @@ class GuildJoinListenerTest {
 
     private val db = testDb()
     private val logging = LoggingService(db)
-    private val listener = GuildJoinListener(db, GuildCacheView(db), logging)
+    private val listener = GuildJoinListener(
+        db, GuildCacheView(db), logging, GuildRetentionService(db, GuildCacheView(db), UserCacheView(db))
+    )
 
     private fun event() = mockk<GuildJoinEvent>(relaxed = true).also { event ->
         every { event.guild.idLong } returns 1L

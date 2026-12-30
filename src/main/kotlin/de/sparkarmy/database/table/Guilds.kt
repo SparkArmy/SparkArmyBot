@@ -14,6 +14,8 @@ object Guilds: IdTable<Long>("table_guild") {
     val guildOwnerId    = long("gld_owner_id")
     val guildFlags      = short("gld_flags").clientDefault { 0 }.bitField<Short, GuildFlag>()
     val features        = integer("gld_features").bitField<Int, GuildFeature>().nullable()
+    // Added: when the bot left the server, null while it is a member.
+    val leftAt          = long("gld_left_at").nullable()
 
     override val primaryKey = PrimaryKey(id, name = "table_guild_id_pk")
 }

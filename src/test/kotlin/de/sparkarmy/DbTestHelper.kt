@@ -259,7 +259,9 @@ fun testDb(): DBContext {
                     gld_icon TEXT,
                     gld_owner_id BIGINT NOT NULL,
                     gld_flags SMALLINT NOT NULL DEFAULT 0,
-                    gld_features INTEGER
+                    gld_features INTEGER,
+                    -- Added: as in V0.10.0.0.
+                    gld_left_at BIGINT
                 )
             """.trimIndent())
             // Added: as in V0.8.0.0.

@@ -171,7 +171,10 @@ class ReactionRoleManager(
                             }
                         }
                     }
-                ).await()
+                )
+                    // Added: title and description must not ping @everyone with the permissions of the bot.
+                    .setAllowedMentions(emptyList<Message.MentionType>())
+                    .await()
                 createdMessages[chId] = message.idLong
             } catch (e: Exception) {
                 if (e is CancellationException) throw e

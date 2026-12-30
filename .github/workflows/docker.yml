@@ -5,6 +5,8 @@ on:
   push:
     branches: ["**"]
     tags: ["v*"]
+  # The button "Run workflow" on GitHub, for a run without a new commit.
+  workflow_dispatch:
 
 permissions:
   contents: read

@@ -111,6 +111,7 @@
     "send_failed": "The catch zone is active, but its message could not be posted."
   },
   "moderationlog": {
+    "user_erased": "Deleted user",
     "list_header": "Moderation logs:",
     "list_empty": "No moderation logs found.",
     "list_result": "{list}"
@@ -173,6 +174,7 @@
     "status_processed_at": "Processed:",
     "status_processed_by": "Processed by:",
     "not_found": "Request not found.",
+    "punishment_in_force": "A punishment of this user is still in force. The request can only be approved once it has expired or was lifted with `/punishment forgive`. It stays open until then.",
     "invalid_state": "The status of this request does not allow that action."
   },
   "logging": {

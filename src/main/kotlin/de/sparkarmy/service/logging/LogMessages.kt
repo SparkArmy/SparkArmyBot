@@ -1,5 +1,6 @@
 package de.sparkarmy.service.logging
 
+import de.sparkarmy.model.DeletedUser
 import de.sparkarmy.model.honeypot.ModerationAction
 import dev.freya02.botcommands.jda.ktx.messages.MessageCreate
 import net.dv8tion.jda.api.components.actionrow.ActionRowChildComponent
@@ -437,7 +438,8 @@ object LogMessages {
     }
 
     // The id is added because the mention is unreadable once the user left the server.
-    private fun user(id: Long) = "<@$id> (`$id`)"
+    // Changed: users whose data was erased cannot be mentioned.
+    private fun user(id: Long) = if (id == DeletedUser.ID) DeletedUser.NAME else "<@$id> (`$id`)"
 
     private fun time(time: TemporalAccessor) = TimeFormat.DATE_TIME_SHORT.format(time)
 

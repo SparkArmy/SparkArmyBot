@@ -111,6 +111,7 @@
     "send_failed": "Die Catch-Zone ist aktiv, aber die Nachricht konnte nicht gepostet werden."
   },
   "moderationlog": {
+    "user_erased": "Gelöschter Benutzer",
     "list_header": "Moderations-Logs:",
     "list_empty": "Keine Moderations-Logs gefunden.",
     "list_result": "{list}"
@@ -173,6 +174,7 @@
     "status_processed_at": "Verarbeitet:",
     "status_processed_by": "Verarbeitet von:",
     "not_found": "Anfrage nicht gefunden.",
+    "punishment_in_force": "Für diese Person gilt noch eine Strafe. Die Anfrage lässt sich erst annehmen, wenn die Strafe abgelaufen oder mit `/punishment forgive` aufgehoben ist. Bis dahin bleibt sie offen.",
     "invalid_state": "Der Status dieser Anfrage erlaubt diese Aktion nicht."
   },
   "logging": {

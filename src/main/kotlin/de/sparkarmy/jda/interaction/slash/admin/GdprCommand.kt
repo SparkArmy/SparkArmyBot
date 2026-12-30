@@ -243,6 +243,8 @@ class GdprCommand(
         GdprService.ProcessResult.SUCCESS -> successKey
         GdprService.ProcessResult.NOT_FOUND -> "gdpr.not_found"
         GdprService.ProcessResult.INVALID_STATE -> "gdpr.invalid_state"
+        // Added: the request stays open.
+        GdprService.ProcessResult.PUNISHMENT_IN_FORCE -> "gdpr.punishment_in_force"
     }
 
     // Added: everything below handles the buttons of the log message.
@@ -341,6 +343,8 @@ class GdprCommand(
             if (e is CancellationException) throw e
             logger.warn { "Failed to answer the decision of GDPR request $requestId: $e" }
         }
+        // Added: the request is still open, so its buttons have to stay.
+        if (result == GdprService.ProcessResult.PUNISHMENT_IN_FORCE) return
 
         val request = service.getRequest(requestId, guild.idLong) ?: return
         try {

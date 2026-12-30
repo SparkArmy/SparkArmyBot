@@ -12,9 +12,11 @@ import de.sparkarmy.database.entity.User
 import de.sparkarmy.database.table.DataDeletionRequests
 import de.sparkarmy.database.table.Guilds
 import de.sparkarmy.database.table.Members
-import de.sparkarmy.database.table.ModerationLogs
 import de.sparkarmy.database.table.Users
+import de.sparkarmy.model.DeletedUser
 import de.sparkarmy.model.honeypot.DeletionStatus
+import de.sparkarmy.model.honeypot.ModerationAction
+import de.sparkarmy.service.punishment.PunishmentService
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.dao.id.EntityID
 import org.jetbrains.exposed.v1.jdbc.insert
@@ -27,6 +29,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import kotlinx.coroutines.runBlocking
+import java.sql.DriverManager
 import java.time.Instant
 
 class GdprServiceTest {
@@ -106,8 +109,10 @@ class GdprServiceTest {
         assertEquals(1L, request.processedBy)
         assertNotNull(request.processedAt)
 
-        val logs = db.doTransaction { ModerationLogEntity.find { ModerationLogs.targetUserId eq 42L }.toList() }
+        val logs = db.doTransaction { ModerationLogEntity.all().toList() }
         assertEquals(1, logs.size)
+        // Added: the id of the user used to stay.
+        assertEquals(DeletedUser.ID, logs.first().targetUserId)
         assertEquals("[GELÖSCHT DSGVO]", logs.first().reason)
     }
 
@@ -256,11 +261,12 @@ class GdprServiceTest {
 
         service.eraseUserData(userId, null)
 
-        val logs = db.doTransaction { ModerationLogEntity.find { ModerationLogs.targetUserId eq userId }.toList() }
+        val logs = db.doTransaction { ModerationLogEntity.all().toList() }
         assertEquals(1, logs.size)
+        assertEquals(DeletedUser.ID, logs.first().targetUserId)
         assertEquals("[GELÖSCHT DSGVO]", logs.first().revertReason)
         assertEquals("[GELÖSCHT DSGVO]", logs.first().reason)
-        assertNull(logs.first().executorUserId)
+        assertEquals(DeletedUser.ID, logs.first().executorUserId)
     }
 
     // Added: cached personal data must not outlive the erasure.
@@ -359,9 +365,9 @@ class GdprServiceTest {
             assertEquals(listOf(6L), Members.selectAll().map { it[Members.guild].value })
             val logs = ModerationLogEntity.all().toList()
             val own = logs.filter { it.guildId == 5L }
-            assertEquals("[GELÖSCHT DSGVO]", own.single { it.targetUserId == userId }.reason)
+            assertEquals("[GELÖSCHT DSGVO]", own.single { it.targetUserId == DeletedUser.ID }.reason)
             val executed = own.single { it.targetUserId == 2L }
-            assertNull(executed.executorUserId)
+            assertEquals(DeletedUser.ID, executed.executorUserId)
             assertEquals("about somebody else", executed.reason)
             val foreign = logs.filter { it.guildId == 6L }
             assertEquals("about user", foreign.single { it.targetUserId == userId }.reason)
@@ -373,6 +379,69 @@ class GdprServiceTest {
         db.doTransaction {
             assertEquals(0L, Members.selectAll().count())
             assertTrue(ModerationLogEntity.all().none { it.executorUserId == userId })
+        }
+    }
+
+    // Added: approval has to wait until all punishments are over.
+    @Test
+    fun `a request cannot be approved while a punishment is in force`() = runBlockingTest {
+        val db = testDb()
+        val service = GdprService(db, MessageCache(), UserCacheView(db))
+        val punishments = PunishmentService(db)
+        suspend fun ban(guild: Long) = punishments.create(
+            PunishmentService.NewPunishment(guild, 42L, null, ModerationAction.BAN, "spam")
+        ).id.value
+
+        // Those of other servers do not matter, their data stays as well.
+        ban(6L)
+        val ban = ban(5L)
+        val requestId = service.createRequest(42L, 5L, "reason")
+
+        assertEquals(GdprService.ProcessResult.PUNISHMENT_IN_FORCE, service.processRequest(requestId, 5L, true, 1L))
+        assertEquals(DeletionStatus.PENDING.ordinal, service.getRequest(requestId, 5L)!!.deletionStatus)
+        assertEquals(42L, punishments.find(ban, 5L)!!.targetUserId)
+        assertEquals("spam", punishments.find(ban, 5L)!!.reason)
+
+        punishments.markEnded(ban)
+        assertEquals(GdprService.ProcessResult.SUCCESS, service.processRequest(requestId, 5L, true, 1L))
+        assertEquals(DeletedUser.ID, punishments.find(ban, 5L)!!.targetUserId)
+
+        // Rejecting is always possible.
+        val other = service.createRequest(42L, 6L, "reason")
+        assertEquals(GdprService.ProcessResult.SUCCESS, service.processRequest(other, 6L, false, 1L))
+    }
+
+    @Test
+    fun `the migration catches up on requests approved before, except for punishments in force`() {
+        val migration = javaClass.getResource("/db/migration/V0.9.0.0__add_deleted_user.sql")!!.readText()
+        val now = Instant.now().toEpochMilli()
+        val erased = "'[GELÖSCHT DSGVO]'"
+        DriverManager.getConnection("jdbc:h2:mem:migration;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE").use { connection ->
+            val sql = connection.createStatement()
+            sql.execute(
+                "create table table_moderation_log (id int, ml_target_user_id bigint not null, ml_reason varchar(1024), " +
+                    "ml_action_type int, ml_executed_at bigint, ml_duration_minutes bigint, ml_expires_at bigint, " +
+                    "ml_ended_at bigint, ml_reverted_at bigint)"
+            )
+            sql.execute("create table table_user (pk_usr_id bigint primary key, usr_username varchar(32), usr_flags bigint)")
+            listOf(
+                // Erased: a kick, a ban which was lifted, a forgiven warning, a timeout which is over.
+                "1, 42, $erased, 3, $now, null, null, null, null",
+                "2, 42, $erased, 0, $now, null, null, $now, null",
+                "3, 42, $erased, 10, $now, null, null, null, $now",
+                "4, 42, $erased, 2, ${now - 120_000}, 1, null, null, null",
+                // Kept: a ban, a running timeout, a tempban the job has to lift, and other users.
+                "5, 42, $erased, 0, $now, null, null, null, null",
+                "6, 42, $erased, 2, $now, 60, null, null, null",
+                "7, 42, $erased, 12, ${now - 120_000}, 1, ${now - 60_000}, null, null",
+                "8, 43, 'spam', 3, $now, null, null, null, null",
+                "9, 43, null, 3, $now, null, null, null, null"
+            ).forEach { sql.execute("insert into table_moderation_log values ($it)") }
+
+            sql.execute(migration)
+
+            val rows = sql.executeQuery("select id from table_moderation_log where ml_target_user_id = ${DeletedUser.ID} order by id")
+            assertEquals(listOf(1, 2, 3, 4), generateSequence { if (rows.next()) rows.getInt(1) else null }.toList())
         }
     }
 

@@ -19,8 +19,10 @@ import de.sparkarmy.database.table.Members
 import de.sparkarmy.database.table.Tickets
 import de.sparkarmy.database.table.Users
 import de.sparkarmy.database.table.ModerationLogs
+import de.sparkarmy.model.DeletedUser
 import de.sparkarmy.model.honeypot.DeletionStatus
 import de.sparkarmy.service.logging.MessageCache
+import de.sparkarmy.service.punishment.PunishmentService
 import io.github.freya022.botcommands.api.core.service.annotations.BService
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.dao.id.EntityID
@@ -44,7 +46,9 @@ class GdprService(
         /** No request with that id exists in the admin's guild. */
         NOT_FOUND,
         /** The request's status does not allow this decision. */
-        INVALID_STATE
+        INVALID_STATE,
+        /** Added: the data can only be erased once all punishments of the user are over. */
+        PUNISHMENT_IN_FORCE
     }
 
     suspend fun createRequest(userId: Long, guildId: Long?, reason: String?): Long = dbContext.doTransaction {
@@ -115,6 +119,12 @@ class GdprService(
         // Only pending requests can be decided, e.g. erased data cannot be "rejected" afterwards.
         if (request.deletionStatus != DeletionStatus.PENDING.ordinal) return@doTransaction ProcessResult.INVALID_STATE
 
+        // Added: without the user's id, a temporary ban would never end, and leaving and rejoining
+        // would be enough to get rid of a mute. The request stays open until then.
+        if (approved && hasPunishmentInForce(request.userId, guildId)) {
+            return@doTransaction ProcessResult.PUNISHMENT_IN_FORCE
+        }
+
         // Added: ddr_processed_by references table_user, the admin may not have a row yet.
         // Flushed right away so it exists before the request is updated.
         if (processedBy != null && User.findById(processedBy) == null) {
@@ -131,6 +141,11 @@ class GdprService(
         ProcessResult.SUCCESS
     }
 
+    /** Added: also true for expired punishments which the background job did not lift yet. */
+    private fun hasPunishmentInForce(userId: Long, guildId: Long): Boolean = ModerationLogEntity.find {
+        (ModerationLogs.targetUserId eq userId) and (ModerationLogs.guildId eq guildId)
+    }.any { PunishmentService.isUnfinished(it) }
+
     /**
      * Erases/anonymizes personal data for a user. Idempotent: safe to run multiple times.
      * A null [guildId] erases across all guilds.
@@ -138,7 +153,8 @@ class GdprService(
      * - table_user: username -> "[GELÖSCHT]", displayname/avatar/banner -> null (always global)
      * - table_member: rows for the user deleted (guild-scoped when guildId is provided)
      * - table_moderation_log (guild-scoped when guildId is provided): reason and revert reason ->
-     *   "[GELÖSCHT DSGVO]" where the user is the target; executor/reverted-by -> null where it is the user
+     *   "[GELÖSCHT DSGVO]" where the user is the target; target/executor/reverted-by -> [DeletedUser]
+     *   where it is the user. The caller has to check that no punishment is in force any more
      * - table_ticket (guild-scoped when guildId is provided): opener, handler and closer -> null where
      *   it is the user; close reason -> null where the user is the opener
      * - user cache: entry of the user forgotten (always global)
@@ -174,12 +190,15 @@ class GdprService(
             if (guildId == null) concernsUser else concernsUser and (ModerationLogs.guildId eq guildId)
         }.forEach {
             if (it.targetUserId == userId) {
+                // Added: the id stayed and was shown by /moderation-log list.
+                it.targetUserId = DeletedUser.ID
                 it.reason = "[GELÖSCHT DSGVO]"
                 // Added: free text since /punishment forgive, before it was always the same.
                 if (it.revertReason != null) it.revertReason = "[GELÖSCHT DSGVO]"
             }
-            if (it.executorUserId == userId) it.executorUserId = null
-            if (it.revertedBy == userId) it.revertedBy = null
+            // Changed: were null, which also stands for actions of the bot itself.
+            if (it.executorUserId == userId) it.executorUserId = DeletedUser.ID
+            if (it.revertedBy == userId) it.revertedBy = DeletedUser.ID
         }
 
         // Added: tickets stay for the statistics of the team, without anything about the user.

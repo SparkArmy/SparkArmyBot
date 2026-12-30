@@ -2,6 +2,7 @@ package de.sparkarmy.jda.interaction.slash.admin
 
 import de.sparkarmy.database.entity.Guild
 import de.sparkarmy.database.table.Guilds
+import de.sparkarmy.model.DeletedUser
 import de.sparkarmy.model.GuildFeature
 import de.sparkarmy.service.moderation.ModerationService
 import io.github.freya022.botcommands.api.commands.annotations.Command
@@ -55,7 +56,10 @@ class ModerationLogCommand(private val service: ModerationService) : GuildApplic
 
         val logs = service.listLogs(event.guild.idLong, parsedLimit, includeReverted)
 
+        // Added: shown instead of the id once the data of the user was erased.
+        val erased = localizationContext.localizeUser("moderationlog.user_erased")
         val lines = logs.map { row ->
+            val target = if (row.targetUserId == DeletedUser.ID) erased else row.targetUserId.toString()
             val action = service.ordinalToAction(row.logActionType)
             val executed = java.time.Instant.ofEpochMilli(row.executedAt).toString()
             // Added: punishments which expired or were lifted by hand.
@@ -64,7 +68,7 @@ class ModerationLogCommand(private val service: ModerationService) : GuildApplic
                 row.endedAt != null -> "ENDED"
                 else -> "ACTIVE"
             }
-            "#${row.id.value} $action target=${row.targetUserId} $executed [$status]"
+            "#${row.id.value} $action target=$target $executed [$status]"
         }
 
         val header = localizationContext.localizeUser("moderationlog.list_header")

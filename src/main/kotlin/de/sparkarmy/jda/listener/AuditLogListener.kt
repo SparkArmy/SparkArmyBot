@@ -14,7 +14,6 @@ import de.sparkarmy.service.punishment.PunishmentService
 import dev.freya02.botcommands.jda.ktx.coroutines.await
 import io.github.freya022.botcommands.api.core.annotations.BEventListener
 import io.github.freya022.botcommands.api.core.annotations.BEventListener.RunMode
-import io.github.freya022.botcommands.api.core.annotations.Handler
 import io.github.freya022.botcommands.api.core.service.annotations.BService
 import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.coroutines.CancellationException
@@ -33,7 +32,7 @@ private val logger = KotlinLogging.logger {}
  * Records moderation actions performed manually (or by other bots) from Discord's audit log
  * and posts them to the guild's MODERATION log channel.
  */
-@Handler
+// Changed: no @Handler, it is only for buttons, menus, autocomplete and modals and caused a warning.
 @BService
 class AuditLogListener(
     private val moderationService: ModerationService,

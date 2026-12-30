@@ -14,7 +14,6 @@ import de.sparkarmy.service.persistence.PersistenceService
 import dev.freya02.botcommands.jda.ktx.coroutines.await
 import io.github.freya022.botcommands.api.core.annotations.BEventListener
 import io.github.freya022.botcommands.api.core.annotations.BEventListener.RunMode
-import io.github.freya022.botcommands.api.core.annotations.Handler
 import io.github.freya022.botcommands.api.core.service.annotations.BService
 import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.coroutines.CancellationException
@@ -40,7 +39,7 @@ private const val BAN_DELETION_HOURS = 1
 /**
  * Watches honeypot channels and punishes members who write into them.
  */
-@Handler
+// Changed: no @Handler, it is only for buttons, menus, autocomplete and modals and caused a warning.
 @BService
 class HoneypotListener(
     private val service: HoneypotService,

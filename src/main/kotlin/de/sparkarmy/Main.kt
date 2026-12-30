@@ -38,8 +38,10 @@ object Main {
 //                    @OptIn(DevConfig::class)
 //                    disableAutocompleteCache = Environment.isDev
 
-                    // Default file-based application commands cache
-                    fileCache {
+                    // Changed: remembers the registered commands in the database instead of a file.
+                    // In a container the folder for the file may be missing; BotCommands then sends all
+                    // commands on every start, and refuses to start at all if the bot is verified.
+                    databaseCache {
                         // Check command updates based on Discord's commands.
                         // This is only useful during development,
                         // as you can develop on multiple machines (but not simultaneously!).

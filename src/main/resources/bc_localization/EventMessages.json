@@ -1,5 +1,6 @@
 {
   "standard": {
+    "usage_limit": "That was too much at once. Try again {time}.",
     "success": "The action was executed",
     "failure": "The action could not be executed due to an error",
     "warning": "An error occurred. The action was still executed. See logs"

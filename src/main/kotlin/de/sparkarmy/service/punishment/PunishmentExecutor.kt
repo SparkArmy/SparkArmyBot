@@ -129,7 +129,8 @@ class PunishmentExecutor(
             RateLimitManager.enqueue(guild.idLong) { apply(order, role) }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
-            logger.warn { "Punishment ${order.action} of user ${order.target.idLong} failed in guild ${guild.idLong}: $e" }
+            // Changed: no user ids in the console output (GDPR), also in the messages below.
+            logger.warn { "Punishment ${order.action} failed in guild ${guild.idLong}: $e" }
             service.delete(id)
             dm?.let { deleteDm(it) }
             return Result(Problem.FAILED)
@@ -203,7 +204,7 @@ class PunishmentExecutor(
         order.target.openPrivateChannel().await().sendMessage(message).await()
     } catch (e: Exception) {
         if (e is CancellationException) throw e
-        logger.info { "User ${order.target.idLong} cannot be told about punishment ${row.id.value} by DM: $e" }
+        logger.info { "The user cannot be told about punishment ${row.id.value} by DM: $e" }
         null
     }
 
@@ -367,7 +368,7 @@ class PunishmentExecutor(
                 }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
-                logger.warn { "Failed to restore role ${role.idLong} of user $userId in guild ${guild.idLong}: $e" }
+                logger.warn { "Failed to restore role ${role.idLong} of a returning member in guild ${guild.idLong}: $e" }
             }
         }
     }

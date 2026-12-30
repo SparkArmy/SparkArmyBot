@@ -104,11 +104,9 @@ class AuditLogListener(
                     )
                 )
 
-                // Changed: debug instead of info, one line per action floods the console and names users.
-                logger.debug {
-                    "Audit-Log entry captured: ${derived.action} for target user $targetUserId " +
-                            "by executor ${executorUserId ?: "unknown"} in guild $guildId"
-                }
+                // Changed: debug instead of info, one line per action floods the console. Without the
+                // users, their ids are personal data and the console output is not encrypted.
+                logger.debug { "Audit-Log entry captured: ${derived.action} in guild $guildId" }
             }
         }
 
@@ -189,7 +187,8 @@ class AuditLogListener(
             jda.retrieveUserById(userId).await().isBot.also { botExecutors.put(userId, it) }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
-            logger.warn { "Failed to look up audit log executor $userId: $e" }
+            // Changed: without the user id, see above.
+            logger.warn { "Failed to look up an audit log executor: $e" }
             false
         }
     }

@@ -75,10 +75,11 @@ class HoneypotListener(
         // Changed: act first and log only on success, a failed ban used to show up as executed.
         try {
             if (!execute(guild, member, user, config)) return
-            logger.info { "Honeypot action executed: ${config.action} for user ${user.idLong} (${user.name}) in channel ${channel.idLong}" }
+            // Changed: both messages do not name the user any more (GDPR). If it worked, the moderation log does.
+            logger.info { "Honeypot action executed: ${config.action} in channel ${channel.idLong}" }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
-            logger.warn { "Honeypot action failed: ${config.action} for user ${user.idLong} (${user.name}) in channel ${channel.idLong}: $e" }
+            logger.warn { "Honeypot action failed: ${config.action} in channel ${channel.idLong}: $e" }
             return
         }
 

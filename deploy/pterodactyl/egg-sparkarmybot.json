@@ -10,7 +10,7 @@
     "description": "Discord bot SparkArmyBot. Needs a PostgreSQL database.",
     "features": null,
     "docker_images": {
-        "SparkArmyBot 3.1.0-beta.1": "ghcr.io/sparkarmy/sparkarmybot:3.1.0-beta.1",
+        "SparkArmyBot 3.1.0-beta.2": "ghcr.io/sparkarmy/sparkarmybot:3.1.0-beta.2",
         "Java 25 for uploaded zip": "ghcr.io/ptero-eggs/yolks:java_25"
     },
     "file_denylist": [],

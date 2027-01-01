@@ -1,6 +1,7 @@
 package de.sparkarmy.service.honeypot
 
 import de.sparkarmy.coroutines.newCoroutineScope
+import de.sparkarmy.service.language.Texts
 import dev.freya02.botcommands.jda.ktx.coroutines.await
 import io.github.freya022.botcommands.api.core.service.annotations.BService
 import io.github.oshai.kotlinlogging.KotlinLogging
@@ -33,7 +34,7 @@ class HoneypotMessages(private val service: HoneypotService) {
     suspend fun post(channel: GuildMessageChannel) {
         val guildId = channel.guild.idLong
         val config = service.getConfig(guildId, channel.idLong) ?: return
-        val message = channel.sendMessage(HoneypotService.message(config.content, config.imageUrl, config.hits))
+        val message = channel.sendMessage(HoneypotService.message(config.content, config.imageUrl, config.hits, Texts.of(guildId)))
             // Mentions in the text do not ping.
             .setAllowedMentions(emptyList<Message.MentionType>())
             .await()
@@ -53,7 +54,7 @@ class HoneypotMessages(private val service: HoneypotService) {
         val config = service.getConfig(guild.idLong, channelId) ?: return false
         val messageId = config.messageId ?: return false
         val channel = guild.getChannelById(GuildMessageChannel::class.java, channelId) ?: return false
-        val message = HoneypotService.message(config.content, config.imageUrl, config.hits)
+        val message = HoneypotService.message(config.content, config.imageUrl, config.hits, Texts.of(guild.idLong))
         return try {
             channel.editMessageById(messageId, MessageEditData.fromCreateData(message))
                 .setAllowedMentions(emptyList<Message.MentionType>())

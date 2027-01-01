@@ -140,7 +140,7 @@ class AuditLogListener(
 
             logMessageSender.enqueue(
                 listOf(channel),
-                LogMessages.moderationAction(
+                LogMessages.of(guild.idLong).moderationAction(
                     action = if (isRoleChange) null else actions.first().action,
                     targetUserId = targetUserId,
                     executorUserId = executorUserId,

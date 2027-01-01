@@ -1,6 +1,7 @@
 package de.sparkarmy.jda.interaction.resolver
 
 import de.sparkarmy.model.BotActivity
+import de.sparkarmy.model.LanguageChoice
 import de.sparkarmy.model.LogChannelType
 import de.sparkarmy.model.honeypot.HoneypotAction
 import de.sparkarmy.model.honeypot.ModerationAction
@@ -36,6 +37,12 @@ object EnumResolvers {
     /** Added: private thread or own channel for `/ticket-panel`. */
     @Resolver
     fun ticketModeResolver() = enumResolver<TicketMode>()
+
+    /** Added: for `/language`. */
+    @Resolver
+    fun languageChoiceResolver() = enumResolver<LanguageChoice>(*LanguageChoice.entries.toTypedArray()) {
+        nameFunction { it.displayName }
+    }
 
     /** Added: color of the button for `/ticket-settings`. */
     @Resolver

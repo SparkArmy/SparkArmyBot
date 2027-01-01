@@ -4,6 +4,7 @@ import de.sparkarmy.coroutines.RateLimitManager
 import de.sparkarmy.database.entity.ModerationLogEntity
 import de.sparkarmy.model.LogChannelType
 import de.sparkarmy.model.honeypot.ModerationAction
+import de.sparkarmy.service.language.Texts
 import de.sparkarmy.service.logging.LogMessageSender
 import de.sparkarmy.service.logging.LogMessages
 import de.sparkarmy.service.logging.LogMessages.PunishmentEvent
@@ -117,7 +118,7 @@ class PunishmentExecutor(
         // these users get a link. The button remains for kicks without a link, it works again
         // after rejoining, but would never work while banned.
         suspend fun appeal(): ActionRowChildComponent? = when {
-            removes && config.appealLink != null -> Button.link(config.appealLink, "Einspruch einlegen")
+            removes && config.appealLink != null -> Button.link(config.appealLink, Texts.of(guild.idLong)["button.appeal"])
             order.action in PunishmentService.BANS || config.appealChannelId == null -> null
             else -> appealButton(id)
         }
@@ -191,7 +192,7 @@ class PunishmentExecutor(
 
     /** Returns null if the user cannot get DMs, which is no reason not to punish them. */
     private suspend fun sendDm(order: Order, row: ModerationLogEntity, button: ActionRowChildComponent?): Message? = try {
-        val message = LogMessages.punishmentDm(
+        val message = LogMessages.of(order.guild.idLong).punishmentDm(
             guildName = order.guild.name,
             punishmentId = row.id.value,
             action = order.action,
@@ -284,7 +285,7 @@ class PunishmentExecutor(
                 targetUserId = row.targetUserId,
                 moderatorId = null,
                 action = ModerationAction.WARN,
-                reason = "Automatisch nach Tempban #${row.id.value}",
+                reason = Texts.of(guild.idLong)["punishment.after_tempban", "id" to row.id.value],
                 roleId = roleId
             )
         )
@@ -380,7 +381,7 @@ class PunishmentExecutor(
             ?.let { guild.getChannelById(GuildMessageChannel::class.java, it) }
             ?.takeIf { it.canTalk() }
             ?: return false
-        val message = LogMessages.appeal(
+        val message = LogMessages.of(guild.idLong).appeal(
             punishmentId = row.id.value,
             userId = row.targetUserId,
             action = moderationService.ordinalToAction(row.logActionType),
@@ -416,7 +417,7 @@ class PunishmentExecutor(
         row: ModerationLogEntity,
         moderatorId: Long?,
         reason: String?
-    ): MessageCreateData = LogMessages.punishment(
+    ): MessageCreateData = LogMessages.of(row.guildId).punishment(
         event = event,
         punishmentId = row.id.value,
         action = moderationService.ordinalToAction(row.logActionType),

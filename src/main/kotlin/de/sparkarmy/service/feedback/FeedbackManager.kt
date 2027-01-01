@@ -4,6 +4,7 @@ import de.sparkarmy.model.LogChannelType
 import de.sparkarmy.model.feedback.FeedbackCategory
 import de.sparkarmy.service.feedback.FeedbackService.Feedback
 import de.sparkarmy.service.feedback.FeedbackService.Target
+import de.sparkarmy.service.language.Texts
 import de.sparkarmy.service.logging.LogMessageSender
 import de.sparkarmy.service.logging.LogMessages
 import de.sparkarmy.service.logging.LoggingService
@@ -81,7 +82,7 @@ class FeedbackManager(
         persistenceService.ensureUser(member.idLong, member.user.name)
         val feedback = service.create(guild.idLong, category, member.idLong, title, text)
         val message = try {
-            post(channel, title, FeedbackMessages.feedback(feedback, buttons(feedback.id)))
+            post(channel, title, FeedbackMessages.feedback(feedback, buttons(feedback.id), Texts.of(guild.idLong)))
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             logger.warn { "Failed to post feedback ${feedback.id} in guild ${guild.idLong}: $e" }
@@ -94,7 +95,7 @@ class FeedbackManager(
         val [channelId, messageId] = message
         service.setMessage(feedback.id, channelId, messageId)
         val url = "https://discord.com/channels/${guild.idLong}/$channelId/$messageId"
-        postLog(guild, LogMessages.feedbackCreated(feedback.id, category.displayName, member.idLong, url))
+        postLog(guild, LogMessages.of(guild.idLong).feedbackCreated(feedback.id, category.displayName, member.idLong, url))
         return Result(null, url)
     }
 
@@ -131,9 +132,9 @@ class FeedbackManager(
         if (channel is ThreadChannel && channel.isArchived) channel.manager.setArchived(false).await()
         // The first message of a forum post has the id of its thread, whose name is the title.
         if (channel is ThreadChannel && channel.idLong == messageId) {
-            channel.manager.setName(FeedbackMessages.ERASED_TITLE).await()
+            channel.manager.setName(FeedbackMessages.erasedTitle(Texts.of(guild.idLong))).await()
         }
-        return sender.edit(channel, messageId, FeedbackMessages.erased())
+        return sender.edit(channel, messageId, FeedbackMessages.erased(Texts.of(guild.idLong)))
     }
 
     /** Null if the channel does not exist any more. Archived threads are not cached. */

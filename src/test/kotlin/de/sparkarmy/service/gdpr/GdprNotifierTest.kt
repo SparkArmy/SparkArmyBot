@@ -86,7 +86,7 @@ class GdprNotifierTest {
         val system = textChannel(11L)
         logging.setLogChannel(1L, 20L, LogChannelType.GDPR)
 
-        notifier.postToGdprChannel(guild(system, configured), 3L) { LogMessages.gdprRequest(2L, 3L, Instant.EPOCH) }
+        notifier.postToGdprChannel(guild(system, configured), 3L) { LogMessages.of(1L).gdprRequest(2L, 3L, Instant.EPOCH) }
 
         configured.verifyPosts(1)
         system.verifyPosts(0)
@@ -99,7 +99,7 @@ class GdprNotifierTest {
 
         for (configured in listOf(textChannel(20L, canTalk = false), null)) {
             val system = textChannel(11L)
-            notifier.postToGdprChannel(guild(system, configured), 3L) { LogMessages.gdprRequest(2L, 3L, Instant.EPOCH) }
+            notifier.postToGdprChannel(guild(system, configured), 3L) { LogMessages.of(1L).gdprRequest(2L, 3L, Instant.EPOCH) }
             system.verifyPosts(1)
             assertEquals(20L, stored())
         }
@@ -109,7 +109,7 @@ class GdprNotifierTest {
     fun `without a configured channel the fallback is stored`() = runBlocking<Unit> {
         val system = textChannel(11L)
 
-        notifier.postToGdprChannel(guild(system), 3L) { LogMessages.gdprRequest(2L, 3L, Instant.EPOCH) }
+        notifier.postToGdprChannel(guild(system), 3L) { LogMessages.of(1L).gdprRequest(2L, 3L, Instant.EPOCH) }
 
         system.verifyPosts(1)
         assertEquals(11L, stored())
@@ -128,7 +128,7 @@ class GdprNotifierTest {
             val informed = approved
             val sent = mutableListOf<MessageCreateData>()
             val channel = textChannel(20L)
-            val action = channel.sendMessage(LogMessages.dropped(1))
+            val action = channel.sendMessage(LogMessages.of(1L).dropped(1))
             every { channel.sendMessage(capture(sent)) } returns action
 
             val requestId = service.createRequest(requester, 1L, "reason")
@@ -151,7 +151,7 @@ class GdprNotifierTest {
         val sent = mutableListOf<MessageCreateData>()
         val edited = mutableListOf<MessageEditData>()
         val channel = textChannel(20L)
-        val post = channel.sendMessage(LogMessages.dropped(1))
+        val post = channel.sendMessage(LogMessages.of(1L).dropped(1))
         val edit = mockk<MessageEditAction> {
             every { setAllowedMentions(any()) } returns this
             every { submit(true) } returns CompletableFuture.completedFuture(mockk<Message>())
@@ -178,7 +178,7 @@ class GdprNotifierTest {
         for (public in listOf(true, false)) {
             val sent = mutableListOf<MessageCreateData>()
             val channel = textChannel(11L, public = public)
-            val action = channel.sendMessage(LogMessages.dropped(1))
+            val action = channel.sendMessage(LogMessages.of(1L).dropped(1))
             every { channel.sendMessage(capture(sent)) } returns action
 
             notifier.announceRequest(guild(channel), request, emptyList())

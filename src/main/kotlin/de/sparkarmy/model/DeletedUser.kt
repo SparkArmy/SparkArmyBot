@@ -8,7 +8,4 @@ package de.sparkarmy.model
 object DeletedUser {
     /** No real user can have it, as Discord's ids contain the time of their creation. */
     const val ID = 0L
-
-    /** For log messages, which are always German. */
-    const val NAME = "Gelöschter Benutzer"
 }

@@ -91,7 +91,7 @@ class FeedbackChannelCommand(
                 service.setTarget(FeedbackService.Target(event.guild.idLong, category, channel.idLong, teamRole?.idLong))
                 manager.postLog(
                     event.guild,
-                    LogMessages.feedbackChannel(category.displayName, channel.idLong, teamRole?.idLong, event.user.idLong)
+                    LogMessages.of(event.guild.idLong).feedbackChannel(category.displayName, channel.idLong, teamRole?.idLong, event.user.idLong)
                 )
                 localizationContext.localizeUser("feedback.channel_set")
             }
@@ -105,7 +105,7 @@ class FeedbackChannelCommand(
     ) = answer(event, localizationContext) {
         val removed = service.removeTarget(event.guild.idLong, category)
         if (removed) {
-            manager.postLog(event.guild, LogMessages.feedbackChannel(category.displayName, null, null, event.user.idLong))
+            manager.postLog(event.guild, LogMessages.of(event.guild.idLong).feedbackChannel(category.displayName, null, null, event.user.idLong))
         }
         localizationContext.localizeUser(if (removed) "feedback.channel_removed" else "feedback.no_channel")
     }

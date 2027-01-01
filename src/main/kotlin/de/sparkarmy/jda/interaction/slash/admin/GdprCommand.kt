@@ -6,6 +6,7 @@ import de.sparkarmy.model.honeypot.DeletionStatus
 import de.sparkarmy.service.feedback.FeedbackManager
 import de.sparkarmy.service.gdpr.GdprNotifier
 import de.sparkarmy.service.gdpr.GdprService
+import de.sparkarmy.service.language.Texts
 import dev.freya02.botcommands.jda.ktx.components.into
 import dev.freya02.botcommands.jda.ktx.coroutines.await
 import io.github.freya022.botcommands.api.commands.annotations.Command
@@ -117,7 +118,7 @@ class GdprCommand(
         val request = service.getRequest(requestId, guildId) ?: return
         // Added: an open request is only posted again if that did not work the first time.
         if (request.logMessageId != null) return
-        notifier.announceRequest(event.guild, request, requestButtons(requestId))
+        notifier.announceRequest(event.guild, request, requestButtons(requestId, Texts.of(guildId)))
     }
 
     /**
@@ -255,12 +256,12 @@ class GdprCommand(
     // Added: everything below handles the buttons of the log message.
 
     /** The buttons work after a restart and until the request is closed. */
-    private suspend fun requestButtons(requestId: Long): List<Button> = listOf(
-        buttons.success("Annehmen").persistent {
+    private suspend fun requestButtons(requestId: Long, texts: Texts): List<Button> = listOf(
+        buttons.success(texts["button.approve"]).persistent {
             bindTo(APPROVE_BUTTON, requestId)
             noTimeout()
         },
-        buttons.danger("Ablehnen").persistent {
+        buttons.danger(texts["button.reject"]).persistent {
             bindTo(REJECT_BUTTON, requestId)
             noTimeout()
         }

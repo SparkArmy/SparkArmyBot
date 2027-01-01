@@ -3,6 +3,7 @@ package de.sparkarmy.service.notification
 import de.sparkarmy.model.notification.NotificationPlatform
 import de.sparkarmy.service.logging.LogMessageSender
 import de.sparkarmy.testDb
+import de.sparkarmy.service.language.Texts
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -111,7 +112,8 @@ class NotificationPublisherTest {
     fun `placeholders are filled once and names have no formatting`() {
         val text = NotificationMessages.published(
             notification(NotificationPlatform.YOUTUBE, "x").copy(sourceName = "a_b_", text = "{name}: {title} {link}", roleId = 5L),
-            Content("v", "about {link}", "https://example.org/v", "https://example.org/i.jpg", Instant.now())
+            Content("v", "about {link}", "https://example.org/v", "https://example.org/i.jpg", Instant.now()),
+            Texts.of(1L)
         ).toData().toString()
         assertTrue("<@&5> " in text, text)
         assertTrue("about {link} https://example.org/v" in text, text)

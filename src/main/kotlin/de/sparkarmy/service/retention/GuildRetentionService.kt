@@ -9,6 +9,7 @@ import de.sparkarmy.database.table.DataDeletionRequests
 import de.sparkarmy.database.table.Guilds
 import de.sparkarmy.database.table.ReactionRoleContainers
 import de.sparkarmy.model.DeletedUser
+import de.sparkarmy.service.language.Texts
 import io.github.freya022.botcommands.api.core.service.annotations.BService
 import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.coroutines.CancellationException
@@ -102,6 +103,8 @@ class GuildRetentionService(
         }
         // Otherwise the server could not be saved if the bot was added again shortly afterwards.
         guildCacheView.remove(guildId)
+        // Added: its language is stored with the server.
+        Texts.forget(guildId)
 
         // Own transactions, so the deletion above stays if these fail.
         for (part in users.chunked(MAX_USERS_PER_QUERY)) {

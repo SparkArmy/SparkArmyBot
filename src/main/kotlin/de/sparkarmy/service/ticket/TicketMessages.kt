@@ -1,5 +1,6 @@
 package de.sparkarmy.service.ticket
 
+import de.sparkarmy.service.language.Texts
 import dev.freya02.botcommands.jda.ktx.messages.MessageCreate
 import net.dv8tion.jda.api.components.actionrow.ActionRowChildComponent
 import net.dv8tion.jda.api.components.buttons.Button
@@ -7,8 +8,8 @@ import net.dv8tion.jda.api.utils.messages.MessageCreateData
 import java.awt.Color
 
 /**
- * Added: messages of the ticket system which are visible to several people, therefore German like
- * the log messages. Texts are not escaped: they come from admins, or from the opener of a ticket
+ * Added: messages of the ticket system which are visible to several people, therefore in
+ * the language of the server. Texts are not escaped: they come from admins, or from the opener of a ticket
  * who can write there anyway. Mentions only ping whoever is allowed explicitly when sending.
  */
 object TicketMessages {
@@ -48,59 +49,64 @@ object TicketMessages {
         ticket: TicketService.Ticket,
         welcome: String?,
         pingRoles: Boolean,
-        buttons: List<ActionRowChildComponent>
+        buttons: List<ActionRowChildComponent>,
+        texts: Texts
     ): MessageCreateData {
         val mentions = listOf("<@${ticket.openerId}>") +
             if (pingRoles) ticket.teamRoleIds.map { "<@&$it>" } else emptyList()
-        val text = welcome ?: "Bitte beschreibe dein Anliegen. Das Team meldet sich so bald wie möglich."
-        return message(GREEN, "### ${ticket.panelTitle} · Ticket #${ticket.id}\n$text", buttons, mentions.joinToString(" "))
+        val text = welcome ?: texts["ticket.welcome"]
+        return message(GREEN, "### ${ticket.panelTitle} · ${texts["field.ticket"]} #${ticket.id}\n$text", buttons, mentions.joinToString(" "))
     }
 
     fun answers(answers: List<Pair<String, String>>): MessageCreateData =
         message(GREY, answers.joinToString("\n\n") { (question, answer) -> "**$question**\n$answer" })
 
     /** Tells the team about a new thread. */
-    fun teamNotice(ticket: TicketService.Ticket, button: ActionRowChildComponent): MessageCreateData = message(
+    fun teamNotice(ticket: TicketService.Ticket, button: ActionRowChildComponent, texts: Texts): MessageCreateData = message(
         GREEN,
-        "### Neues Ticket #${ticket.id}\n**Panel:** ${ticket.panelTitle}\n**Erstellt von:** <@${ticket.openerId}>\n<#${ticket.channelId}>",
+        texts[
+            "ticket.team_notice",
+            "id" to ticket.id, "panel" to ticket.panelTitle, "user" to "<@${ticket.openerId}>", "channel" to "<#${ticket.channelId}>"
+        ],
         listOf(button)
     )
 
     /** Added: the message a ticket was opened from. It is quoted, as it may be deleted later. */
-    fun source(source: TicketManager.Source): MessageCreateData {
+    fun source(source: TicketManager.Source, texts: Texts): MessageCreateData {
         val text = source.content.take(MAX_SOURCE_LENGTH).lines().joinToString("\n") { "> $it" }
         val files = source.attachments.take(MAX_SOURCE_FILES).joinToString("\n") { "📎 $it" }
         return message(
             GREY,
-            listOf("**Gemeldete Nachricht** von <@${source.authorId}> · [Zur Nachricht](${source.url})", text, files)
+            listOf(texts["ticket.source", "user" to "<@${source.authorId}>", "link" to source.url], text, files)
                 .filter { it.isNotBlank() && it != "> " }.joinToString("\n")
         )
     }
 
     /** Added: for tickets opened while nobody is there. */
-    fun outsideHours(opensAt: Long): MessageCreateData = message(
-        GREY, "Gerade ist außerhalb der Support-Zeiten. Das Team ist wieder ab <t:$opensAt:F> (<t:$opensAt:R>) da."
+    fun outsideHours(opensAt: Long, texts: Texts): MessageCreateData = message(
+        GREY, texts["ticket.outside_hours", "time" to "<t:$opensAt:F> (<t:$opensAt:R>)"]
     )
 
     /** Added: nobody answered the team for some time. */
-    fun closeWarning(ticket: TicketService.Ticket): MessageCreateData = message(
-        BLUE, "Brauchst du noch Hilfe? Ohne eine Antwort wird das Ticket in 24 Stunden automatisch geschlossen.",
+    fun closeWarning(ticket: TicketService.Ticket, texts: Texts): MessageCreateData = message(
+        BLUE, texts["ticket.close_warning"],
         above = "<@${ticket.openerId}>"
     )
 
     /** Added: sent by DM after the ticket was closed. */
-    fun ratingRequest(guildName: String, ticket: TicketService.Ticket, buttons: List<ActionRowChildComponent>): MessageCreateData =
+    fun ratingRequest(
+        guildName: String, ticket: TicketService.Ticket, buttons: List<ActionRowChildComponent>, texts: Texts
+    ): MessageCreateData =
         message(
             BLUE,
-            "### Wie zufrieden warst du?\nDein Ticket #${ticket.id} (${ticket.panelTitle}) auf **$guildName** wurde geschlossen. " +
-                "Deine Bewertung sieht nur das Team.",
+            texts["ticket.rating_request", "id" to ticket.id, "panel" to ticket.panelTitle, "server" to guildName],
             buttons
         )
 
-    fun rated(stars: Int): MessageCreateData = message(GREEN, "${"⭐".repeat(stars)}\nDanke für deine Bewertung!")
+    fun rated(stars: Int, texts: Texts): MessageCreateData = message(GREEN, "${"⭐".repeat(stars)}\n${texts["ticket.rated"]}")
 
-    fun closeRequest(ticket: TicketService.Ticket, buttons: List<ActionRowChildComponent>): MessageCreateData =
-        message(BLUE, "Ist dein Anliegen gelöst? Dann kann das Ticket geschlossen werden.", buttons, "<@${ticket.openerId}>")
+    fun closeRequest(ticket: TicketService.Ticket, buttons: List<ActionRowChildComponent>, texts: Texts): MessageCreateData =
+        message(BLUE, texts["ticket.close_request"], buttons, "<@${ticket.openerId}>")
 
     fun notice(text: String): MessageCreateData = message(GREY, text)
 

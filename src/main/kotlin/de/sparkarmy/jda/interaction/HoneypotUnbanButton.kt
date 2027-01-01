@@ -2,6 +2,7 @@ package de.sparkarmy.jda.interaction
 
 import de.sparkarmy.model.DeletedUser
 import de.sparkarmy.model.honeypot.ModerationAction
+import de.sparkarmy.service.language.Texts
 import de.sparkarmy.service.logging.LogMessages
 import de.sparkarmy.service.punishment.PunishmentExecutor
 import de.sparkarmy.service.punishment.PunishmentService
@@ -35,7 +36,7 @@ class HoneypotUnbanButton(
 ) {
 
     /** Works after a restart and without a time limit. [logId] is the entry in the moderation log. */
-    suspend fun create(logId: Long): Button = buttons.danger("Entbannen").persistent {
+    suspend fun create(guildId: Long, logId: Long): Button = buttons.danger(Texts.of(guildId)["button.unban"]).persistent {
         bindTo(UNBAN, logId)
         noTimeout()
     }
@@ -67,7 +68,7 @@ class HoneypotUnbanButton(
         if (problem != null) return answer(problem.key)
 
         // The same message without the button.
-        val message = LogMessages.catchZoneHit(
+        val message = LogMessages.of(guild.idLong).catchZoneHit(
             userId = row.targetUserId,
             channelId = row.channelId ?: 0,
             action = ModerationAction.BAN,

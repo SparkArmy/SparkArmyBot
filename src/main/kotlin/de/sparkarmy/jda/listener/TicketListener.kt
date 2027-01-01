@@ -5,6 +5,7 @@ import de.sparkarmy.coroutines.timer
 import de.sparkarmy.jda.interaction.slash.ticket.TicketCommand
 import de.sparkarmy.model.GuildFeature
 import de.sparkarmy.service.feature.FeatureService
+import de.sparkarmy.service.language.Texts
 import de.sparkarmy.service.ticket.TicketManager
 import de.sparkarmy.service.ticket.TicketService
 import io.github.freya022.botcommands.api.core.annotations.BEventListener
@@ -67,7 +68,9 @@ class TicketListener(
         val guild = event.guild
         if (!featureService.isActive(guild.idLong, GuildFeature.MOD_TICKET)) return
         for ((ticket, panel) in service.findOpenByOpener(guild.idLong, event.user.idLong)) {
-            if (panel.options.closeOnLeave) ticketManager.closeAutomatically(guild, ticket, "Hat den Server verlassen")
+            if (panel.options.closeOnLeave) {
+                ticketManager.closeAutomatically(guild, ticket, Texts.of(guild.idLong)["ticket.reason_left"])
+            }
         }
     }
 

@@ -10,6 +10,7 @@ import de.sparkarmy.service.feedback.FeedbackManager.Problem
 import de.sparkarmy.service.feedback.FeedbackMessages
 import de.sparkarmy.service.feedback.FeedbackService
 import de.sparkarmy.service.feedback.FeedbackService.Feedback
+import de.sparkarmy.service.language.Texts
 import de.sparkarmy.service.logging.LogMessages
 import de.sparkarmy.service.persistence.PersistenceService
 import dev.freya02.botcommands.jda.ktx.components.TextInput
@@ -125,18 +126,19 @@ class FeedbackCommand(
         val hook = event.deferReply(true).await()
         // Fields may contain only spaces, which Discord does not accept in messages.
         if (title.isBlank() || text.isBlank()) return answer(hook, localizationContext, "feedback.empty")
+        val guild = event.guild ?: return
         val result = feedbackManager.submit(
-            event.guild ?: return, category, event.member ?: return, title.trim(), text.trim(), ::feedbackButtons
-        )
+            guild, category, event.member ?: return, title.trim(), text.trim()
+        ) { feedbackButtons(it, Texts.of(guild.idLong)) }
         if (result.problem != null) answer(hook, localizationContext, result.problem.key)
         else answer(hook, localizationContext, "feedback.created", "link" to result.url.orEmpty())
     }
 
     /** They work after a restart. */
-    private suspend fun feedbackButtons(id: Long): List<ActionRowChildComponent> = listOf(
-        buttons.success("👍 Dafür").persistent { bindTo(VOTE_FOR, id); noTimeout() },
-        buttons.danger("👎 Dagegen").persistent { bindTo(VOTE_AGAINST, id); noTimeout() },
-        buttons.secondary("Status").persistent { bindTo(STATUS, id); noTimeout() }
+    private suspend fun feedbackButtons(id: Long, texts: Texts): List<ActionRowChildComponent> = listOf(
+        buttons.success("👍 ${texts["button.vote_for"]}").persistent { bindTo(VOTE_FOR, id); noTimeout() },
+        buttons.danger("👎 ${texts["button.vote_against"]}").persistent { bindTo(VOTE_AGAINST, id); noTimeout() },
+        buttons.secondary(texts["field.status"]).persistent { bindTo(STATUS, id); noTimeout() }
     )
 
     @JDAButtonListener(VOTE_FOR)
@@ -174,7 +176,8 @@ class FeedbackCommand(
             return
         }
         val menu = StringSelectMenu.create("status")
-        FeedbackStatus.entries.forEach { menu.addOption(it.displayName, it.name) }
+        val texts = Texts.of(feedback.guildId)
+        FeedbackStatus.entries.forEach { menu.addOption(texts["feedback_status.${it.name.lowercase()}"], it.name) }
         menu.setDefaultValues(feedback.status.name)
         val modal = modals.create(localizationContext.localizeUser("feedback.status_title")) {
             label(localizationContext.localizeUser("feedback.status_label"), -1, null, menu.build())
@@ -207,7 +210,7 @@ class FeedbackCommand(
         service.setStatus(feedbackId, status, answer)
         event.message?.let { update(event.hook, it, feedbackId, guild.idLong) }
         feedbackManager.postLog(
-            guild, LogMessages.feedbackStatus(feedbackId, status.displayName, answer, event.user.idLong, event.message?.jumpUrl)
+            guild, LogMessages.of(guild.idLong).feedbackStatus(feedbackId, status, answer, event.user.idLong, event.message?.jumpUrl)
         )
     }
 
@@ -228,7 +231,9 @@ class FeedbackCommand(
                 button.withDisabled(!feedback.status.undecided && index < existing.lastIndex)
             }
             // Erased in the meantime, so there is no text to show any more.
-            val content = if (feedback.authorId == null) FeedbackMessages.erased() else FeedbackMessages.feedback(feedback, current)
+            val texts = Texts.of(guildId)
+            val content = if (feedback.authorId == null) FeedbackMessages.erased(texts)
+            else FeedbackMessages.feedback(feedback, current, texts)
             hook.editOriginal(MessageEditData.fromCreateData(content))
                 .setAllowedMentions(emptyList<Message.MentionType>())
                 .await()

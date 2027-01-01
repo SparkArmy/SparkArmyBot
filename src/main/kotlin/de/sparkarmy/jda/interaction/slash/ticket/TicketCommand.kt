@@ -5,6 +5,7 @@ import de.sparkarmy.database.table.Guilds
 import de.sparkarmy.model.GuildFeature
 import de.sparkarmy.service.archive.ArchiveService
 import de.sparkarmy.model.ticket.TicketMode
+import de.sparkarmy.service.language.Texts
 import de.sparkarmy.service.ticket.TicketManager
 import de.sparkarmy.service.ticket.TicketManager.Problem
 import de.sparkarmy.service.ticket.TicketMessages
@@ -128,15 +129,15 @@ class TicketCommand(
 
     // Buttons: they work after a restart, and again once a closed ticket is reopened.
 
-    override suspend fun ticket(ticketId: Long): List<ActionRowChildComponent> = listOf(
-        buttons.primary("Übernehmen").persistent { bindTo(CLAIM, ticketId); noTimeout() },
-        buttons.secondary("Zuweisen").persistent { bindTo(ASSIGN, ticketId); noTimeout() },
-        buttons.secondary("Gelöst?").persistent { bindTo(REQUEST_CLOSE, ticketId); noTimeout() },
-        buttons.danger("Schließen").persistent { bindTo(CLOSE, ticketId); noTimeout() }
+    override suspend fun ticket(ticketId: Long, texts: Texts): List<ActionRowChildComponent> = listOf(
+        buttons.primary(texts["button.claim"]).persistent { bindTo(CLAIM, ticketId); noTimeout() },
+        buttons.secondary(texts["button.assign"]).persistent { bindTo(ASSIGN, ticketId); noTimeout() },
+        buttons.secondary(texts["button.solved"]).persistent { bindTo(REQUEST_CLOSE, ticketId); noTimeout() },
+        buttons.danger(texts["button.close"]).persistent { bindTo(CLOSE, ticketId); noTimeout() }
     )
 
-    override suspend fun join(ticketId: Long): ActionRowChildComponent =
-        buttons.primary("Beitreten").persistent { bindTo(JOIN, ticketId); noTimeout() }
+    override suspend fun join(ticketId: Long, texts: Texts): ActionRowChildComponent =
+        buttons.primary(texts["button.join"]).persistent { bindTo(JOIN, ticketId); noTimeout() }
 
     override suspend fun rating(ticketId: Long): List<ActionRowChildComponent> = (1..MAX_STARS).map { stars ->
         buttons.secondary("$stars ⭐").persistent { bindTo(RATE, ticketId, stars); noTimeout() }
@@ -158,7 +159,7 @@ class TicketCommand(
         // DMs arrive on the first shard, the server can be on another one.
         val guild = event.jda.shardManager?.getGuildById(ticket.guildId) ?: event.jda.getGuildById(ticket.guildId)
         if (guild != null) ticketManager.postRating(guild, ticket, stars)
-        replace(event, TicketMessages.rated(stars))
+        replace(event, TicketMessages.rated(stars, Texts.of(ticket.guildId)))
     }
 
     /** Added: opens a ticket about a message, e.g. to report it. */
@@ -402,9 +403,10 @@ class TicketCommand(
     ) {
         val hook = event.deferReply(true).await()
         val ticket = find(hook, event.member, ticketId, localizationContext) ?: return
+        val texts = Texts.of(ticket.guildId)
         val answers = listOf(
-            buttons.success("Ja, schließen").persistent { bindTo(CLOSE_ACCEPT, ticketId); noTimeout() },
-            buttons.secondary("Nein, offen lassen").persistent { bindTo(CLOSE_DENY, ticketId); noTimeout() }
+            buttons.success(texts["button.close_yes"]).persistent { bindTo(CLOSE_ACCEPT, ticketId); noTimeout() },
+            buttons.secondary(texts["button.close_no"]).persistent { bindTo(CLOSE_DENY, ticketId); noTimeout() }
         )
         val problem = ticketManager.requestClose(event.guild!!, ticket, event.member!!, answers)
         answer(hook, localizationContext, problem?.key ?: "ticket.close_requested")
@@ -418,8 +420,8 @@ class TicketCommand(
     ) {
         val ticket = answerRequest(event, ticketId, localizationContext) ?: return
         val guild = event.guild ?: return
-        val problem = ticketManager.close(guild, ticket, event.member!!, "Anliegen gelöst", requested = true)
-        replaceRequest(event, "Das Anliegen ist gelöst.")
+        val problem = ticketManager.close(guild, ticket, event.member!!, Texts.of(guild.idLong)["ticket.reason_solved"], requested = true)
+        replaceRequest(event, Texts.of(guild.idLong)["ticket.solved"])
         if (problem != null) answer(event.hook, localizationContext, problem.key)
         else lock(event.hook, guild, ticket, localizationContext)
     }
@@ -430,8 +432,8 @@ class TicketCommand(
         @ComponentData ticketId: Long,
         @LocalizationBundle("EventMessages") localizationContext: AppLocalizationContext
     ) {
-        answerRequest(event, ticketId, localizationContext) ?: return
-        replaceRequest(event, "<@${event.user.idLong}> braucht noch Hilfe, das Ticket bleibt offen.")
+        val ticket = answerRequest(event, ticketId, localizationContext) ?: return
+        replaceRequest(event, Texts.of(ticket.guildId)["ticket.stays_open", "user" to "<@${event.user.idLong}>"])
     }
 
     /** Returns the ticket if whoever clicked opened it, otherwise answers the click. */

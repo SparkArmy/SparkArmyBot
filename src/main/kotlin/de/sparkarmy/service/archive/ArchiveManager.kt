@@ -3,6 +3,7 @@ package de.sparkarmy.service.archive
 import de.sparkarmy.model.LogChannelType
 import de.sparkarmy.service.archive.ArchiveService.Archived
 import de.sparkarmy.service.archive.ArchiveService.SavedOverride
+import de.sparkarmy.service.language.Texts
 import de.sparkarmy.service.logging.LogMessageSender
 import de.sparkarmy.service.logging.LogMessages
 import de.sparkarmy.service.logging.LoggingService
@@ -64,7 +65,7 @@ class ArchiveManager(
         }
         persistenceService.ensureGuild(guild.idLong)
         service.setCategory(guild.idLong, category.idLong)
-        postLog(guild, "Archiv-Kategorie geändert", userId, "Kategorie" to name(category))
+        postLog(guild, "archive_category_changed", userId, "category" to name(guild, category))
         return null
     }
 
@@ -112,7 +113,7 @@ class ArchiveManager(
             service.delete(channel.idLong)
             return problem
         }
-        postLog(guild, "Kanal archiviert", userId, "Kanal" to "<#${channel.idLong}>", "Bisherige Kategorie" to name(former))
+        postLog(guild, "channel_archived", userId, "channel" to "<#${channel.idLong}>", "former_category" to name(guild, former))
         null
     }
 
@@ -163,7 +164,7 @@ class ArchiveManager(
         }
         if (problem != null) return RestoreResult(problem)
         service.delete(channel.idLong)
-        postLog(guild, "Kanal wiederhergestellt", userId, "Kanal" to "<#${channel.idLong}>", "Kategorie" to name(category))
+        postLog(guild, "channel_restored", userId, "channel" to "<#${channel.idLong}>", "category" to name(guild, category))
         RestoreResult(null, withoutCategory = archived.categoryId != null && category == null)
     }
 
@@ -183,14 +184,14 @@ class ArchiveManager(
         Problem.FAILED
     }
 
-    private fun name(category: Category?) = category?.let { LogMessages.userText(it.name) } ?: "keine"
+    private fun name(guild: Guild, category: Category?) = category?.let { LogMessages.userText(it.name) } ?: Texts.of(guild.idLong)["log.none"]
 
     private suspend fun postLog(guild: Guild, title: String, userId: Long, vararg fields: Pair<String, String?>) {
         val channel = loggingService.getActiveChannels(guild.idLong)[LogChannelType.GENERAL]
             ?.let { guild.getChannelById(GuildMessageChannel::class.java, it) }
             ?.takeIf { it.canTalk() }
             ?: return
-        logMessageSender.enqueue(listOf(channel), LogMessages.archive(title, userId, *fields))
+        logMessageSender.enqueue(listOf(channel), LogMessages.of(guild.idLong).archive(title, userId, *fields))
     }
 
     companion object {

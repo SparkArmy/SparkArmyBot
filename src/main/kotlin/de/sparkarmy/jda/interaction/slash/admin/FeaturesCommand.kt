@@ -193,7 +193,7 @@ class FeaturesCommand(
             ?.let { guild.getChannelById(GuildMessageChannel::class.java, it) }
         // Also when logging itself was turned off, as that should not happen unnoticed.
         if (channel != null) {
-            logMessageSender.send(listOf(channel), LogMessages.features(names(after - before), names(before - after), userId))
+            logMessageSender.send(listOf(channel), LogMessages.of(guild.idLong).features(names(after - before), names(before - after), userId))
         }
     }
 

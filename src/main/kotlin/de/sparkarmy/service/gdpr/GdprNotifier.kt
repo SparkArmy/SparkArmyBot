@@ -3,6 +3,7 @@ package de.sparkarmy.service.gdpr
 import de.sparkarmy.database.entity.DataDeletionRequestEntity
 import de.sparkarmy.model.LogChannelType
 import de.sparkarmy.model.honeypot.DeletionStatus
+import de.sparkarmy.service.language.Texts
 import de.sparkarmy.service.logging.LogMessageSender
 import de.sparkarmy.service.logging.LogMessages
 import de.sparkarmy.service.logging.LoggingService
@@ -42,7 +43,7 @@ class GdprNotifier(
         buttons: List<ActionRowChildComponent>
     ) = bestEffort("announce", request, guild) {
         val sent = postToGdprChannel(guild, request.id.value) { channel ->
-            LogMessages.gdprRequest(
+            LogMessages.of(guild.idLong).gdprRequest(
                 shownUser(request, channel), request.id.value, Instant.ofEpochMilli(request.requestedAt), buttons
             )
         } ?: return@bestEffort
@@ -61,7 +62,7 @@ class GdprNotifier(
         adminId: Long,
         requesterInformed: Boolean
     ) = bestEffort("announce the outcome of", request, guild) {
-        val message = LogMessages.gdprOutcome(
+        val message = LogMessages.of(guild.idLong).gdprOutcome(
             requestId = request.id.value,
             approved = isApproved(request),
             // An admin who decided their own request is the requester and must not be named.
@@ -85,7 +86,7 @@ class GdprNotifier(
     /** The log message of a closed [request], which no longer has buttons. */
     fun closedMessage(
         request: DataDeletionRequestEntity, channel: GuildMessageChannel
-    ): MessageCreateData = LogMessages.gdprRequestClosed(
+    ): MessageCreateData = LogMessages.of(channel.guild.idLong).gdprRequestClosed(
         shownUser(request, channel), request.id.value, Instant.ofEpochMilli(request.requestedAt), isApproved(request)
     )
 
@@ -103,7 +104,7 @@ class GdprNotifier(
     suspend fun notifyRequester(jda: JDA, guild: Guild, request: DataDeletionRequestEntity): Boolean = try {
         // Retrieved instead of read from cache, the requester may have left the server.
         val user = jda.retrieveUserById(request.userId).await()
-        user.openPrivateChannel().await().sendMessage(dmText(request)).await()
+        user.openPrivateChannel().await().sendMessage(dmText(guild.idLong, request)).await()
         true
     } catch (e: Exception) {
         if (e is CancellationException) throw e
@@ -122,16 +123,13 @@ class GdprNotifier(
         request.deletionStatus == DeletionStatus.COMPLETED.ordinal ||
             request.deletionStatus == DeletionStatus.APPROVED.ordinal
 
-    private fun dmText(request: DataDeletionRequestEntity): String {
+    private fun dmText(guildId: Long, request: DataDeletionRequestEntity): String {
         val approved = isApproved(request)
-        return """
-            **DSGVO / GDPR Löschanfrage - Update**
-            Anfrage-ID: #${request.id.value}
-            Status: ${if (approved) "abgeschlossen" else "abgelehnt"}
-            Erstellt: ${Instant.ofEpochMilli(request.requestedAt)}
-
-            Ihre personenbezogenen Daten wurden ${if (approved) "gelöscht/anonymisiert" else "nicht gelöscht"}.
-        """.trimIndent()
+        // Changed: in the language of the server.
+        return Texts.of(guildId)[
+            if (approved) "gdpr.dm_approved" else "gdpr.dm_rejected",
+            "id" to request.id.value, "time" to Instant.ofEpochMilli(request.requestedAt)
+        ]
     }
 
     private suspend fun bestEffort(

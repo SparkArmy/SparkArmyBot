@@ -1,6 +1,7 @@
 package de.sparkarmy.jda.interaction.slash.ticket
 
 import de.sparkarmy.jda.interaction.slash.admin.util.ReactionRoleRules
+import de.sparkarmy.service.language.Texts
 import de.sparkarmy.service.ticket.TicketManager
 import de.sparkarmy.service.ticket.TicketMessages
 import de.sparkarmy.service.ticket.TicketService
@@ -34,8 +35,7 @@ class TicketPanelPublisher(
         val rows: List<List<ActionRowChildComponent>> = if (multi.dropdown) {
             listOf(listOf(selectMenus.stringSelectMenu().persistent {
                 panels.forEach { addOption(it.title, it.id.toString(), null, ReactionRoleRules.parseEmoji(it.options.emoji)) }
-                // German like the other messages everyone can see.
-                setPlaceholder("Worum geht es?")
+                setPlaceholder(Texts.of(guild.idLong)["ticket.menu_placeholder"])
                 bindTo(TICKET_MENU)
                 noTimeout()
             }))

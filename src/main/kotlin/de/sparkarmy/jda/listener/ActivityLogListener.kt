@@ -120,22 +120,22 @@ class ActivityLogListener(
             is GenericMessageReactionEvent -> if (event.isFromGuild) reaction(event)
             is MessageReactionRemoveAllEvent -> if (event.isFromGuild) {
                 val target = messageTarget(event.guild, event.channel.idLong) ?: return
-                post(target, LogMessages.reactionsCleared(event.channel.idLong, event.jumpUrl, null))
+                post(target, LogMessages.of(event.guild.idLong).reactionsCleared(event.channel.idLong, event.jumpUrl, null))
             }
             is MessageReactionRemoveEmojiEvent -> if (event.isFromGuild) {
                 val target = messageTarget(event.guild, event.channel.idLong) ?: return
-                post(target, LogMessages.reactionsCleared(event.channel.idLong, event.jumpUrl, event.emoji.formatted))
+                post(target, LogMessages.of(event.guild.idLong).reactionsCleared(event.channel.idLong, event.jumpUrl, event.emoji.formatted))
             }
             is GuildLeaveEvent -> messages.removeGuild(event.guild.idLong)
             is GuildMemberUpdateNicknameEvent -> {
                 val target = target(event.guild, LogChannelType.USER) ?: return
-                post(target, LogMessages.nameChanged("Nickname", event.user.idLong, event.oldNickname, event.newNickname))
+                post(target, LogMessages.of(event.guild.idLong).nameChanged("nickname", event.user.idLong, event.oldNickname, event.newNickname))
             }
             // These belong to no guild, so they are posted in all the user shares with the bot.
             is UserUpdateNameEvent ->
-                userNameChanged(event.jda.getMutualGuilds(event.user), "Benutzername", event.user.idLong, event.oldName, event.newName)
+                userNameChanged(event.jda.getMutualGuilds(event.user), "username", event.user.idLong, event.oldName, event.newName)
             is UserUpdateGlobalNameEvent ->
-                userNameChanged(event.jda.getMutualGuilds(event.user), "Anzeigename", event.user.idLong, event.oldGlobalName, event.newGlobalName)
+                userNameChanged(event.jda.getMutualGuilds(event.user), "display_name", event.user.idLong, event.oldGlobalName, event.newGlobalName)
         }
     }
 
@@ -157,7 +157,7 @@ class ActivityLogListener(
         // The time also tells if the bot may not read the text.
         val edited = if (old != null) old.editedAt != entry.editedAt else wasJustEdited(message)
         if (edited) {
-            post(target, LogMessages.messageEdited(authorId, event.channel.idLong, message.jumpUrl, old?.text, entry.text))
+            post(target, LogMessages.of(event.guild.idLong).messageEdited(authorId, event.channel.idLong, message.jumpUrl, old?.text, entry.text))
         }
     }
 
@@ -168,7 +168,7 @@ class ActivityLogListener(
         val target = messageTarget(event.guild, event.channel.idLong) ?: return
         val entry = messages.remove(event.messageIdLong)
         if (entry != null && entry.authorId == null) return
-        post(target, LogMessages.messageDeleted(entry, event.channel.idLong))
+        post(target, LogMessages.of(event.guild.idLong).messageDeleted(entry, event.channel.idLong))
     }
 
     private suspend fun bulkDeleted(event: MessageBulkDeleteEvent) {
@@ -176,20 +176,20 @@ class ActivityLogListener(
         val entries = event.messageIds.map { messages.remove(it.toLong()) }
             .filterNot { it != null && it.authorId == null }
         if (entries.isEmpty()) return
-        post(target, LogMessages.messagesDeleted(entries.size, entries.filterNotNull(), event.channel.idLong))
+        post(target, LogMessages.of(event.guild.idLong).messagesDeleted(entries.size, entries.filterNotNull(), event.channel.idLong))
     }
 
     private suspend fun reaction(event: GenericMessageReactionEvent) {
         if (event.user?.isBot == true) return
         val target = messageTarget(event.guild, event.channel.idLong) ?: return
         val added = event is MessageReactionAddEvent
-        post(target, LogMessages.reaction(added, event.userIdLong, event.channel.idLong, event.jumpUrl, event.emoji.formatted))
+        post(target, LogMessages.of(event.guild.idLong).reaction(added, event.userIdLong, event.channel.idLong, event.jumpUrl, event.emoji.formatted))
     }
 
     private suspend fun userNameChanged(guilds: List<Guild>, kind: String, userId: Long, old: String?, new: String?) {
         for (guild in guilds) {
             val target = target(guild, LogChannelType.USER) ?: continue
-            post(target, LogMessages.nameChanged(kind, userId, old, new))
+            post(target, LogMessages.of(guild.idLong).nameChanged(kind, userId, old, new))
         }
     }
 

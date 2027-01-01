@@ -57,7 +57,7 @@ class HoneypotListenerTest {
     private val logging = LoggingService(db)
     // Added: announcements have to arrive even if the button cannot be created.
     private val unbanButton = mockk<HoneypotUnbanButton> {
-        coEvery { create(any()) } throws IllegalStateException("no button")
+        coEvery { create(any(), any()) } throws IllegalStateException("no button")
     }
     private val listener =
         HoneypotListener(
@@ -330,7 +330,7 @@ class HoneypotListenerTest {
             unban.submit(true)
         }
         assertEquals(listOf(ModerationAction.SOFTBAN), actions())
-        coVerify(exactly = 0) { unbanButton.create(any()) }
+        coVerify(exactly = 0) { unbanButton.create(any(), any()) }
     }
 
     @Test
@@ -346,7 +346,7 @@ class HoneypotListenerTest {
         verify(exactly = 2) { unban.submit(true) }
         assertEquals(listOf(ModerationAction.BAN), actions())
         val id = moderation.listLogs(1L, 1, includeReverted = true).single().id.value
-        coVerify(exactly = 1) { unbanButton.create(id) }
+        coVerify(exactly = 1) { unbanButton.create(any(), id) }
         // Also without the button.
         verify(timeout = 5000, exactly = 1) { system.sendMessage(any<MessageCreateData>()) }
     }

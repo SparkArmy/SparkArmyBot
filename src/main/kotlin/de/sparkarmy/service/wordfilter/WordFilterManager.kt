@@ -1,6 +1,7 @@
 package de.sparkarmy.service.wordfilter
 
 import de.sparkarmy.model.LogChannelType
+import de.sparkarmy.service.language.Texts
 import de.sparkarmy.service.logging.LogMessageSender
 import de.sparkarmy.service.logging.LogMessages
 import de.sparkarmy.service.logging.LoggingService
@@ -131,7 +132,7 @@ class WordFilterManager(
         persistenceService.ensureGuild(guild.idLong)
         service.save(guild.idLong, Config(ruleId, settings))
         // The word itself is left out, the log may be readable for people who should not see it.
-        postLog(guild, "Wortfilter: Eintrag hinzugefügt", userId, "Art" to kind(isPattern))
+        postLog(guild, "word_added", userId, "kind" to kind(guild, isPattern))
         if (rule == null && config?.ruleId != null) Result.ADDED_TO_NEW_RULE else Result.ADDED
     } ?: Result.ADDED
 
@@ -150,7 +151,7 @@ class WordFilterManager(
         else guild.modifyAutoModRuleById(rule.idLong).setTriggerConfig(trigger(words, patterns, rule.allowlist)).await()
         persistenceService.ensureGuild(guild.idLong)
         service.save(guild.idLong, Config(if (isEmpty) null else rule.idLong, settings))
-        postLog(guild, "Wortfilter: Eintrag entfernt", userId, "Art" to kind(isPattern))
+        postLog(guild, "word_removed", userId, "kind" to kind(guild, isPattern))
         Result.REMOVED
     } ?: Result.REMOVED
 
@@ -172,11 +173,12 @@ class WordFilterManager(
         // The id is kept if the rule was deleted by hand, so the next word can point that out.
         service.save(guild.idLong, Config(rule?.idLong ?: config?.ruleId, settings))
         postLog(
-            guild, "Wortfilter-Einstellungen geändert", userId,
-            "Meldungen" to (settings.alertChannelId?.let { "<#$it>" } ?: "keine"),
-            "Timeout" to (if (settings.timeoutSeconds > 0) "${settings.timeoutSeconds / 60} Minuten" else "keiner"),
-            "Ausgenommene Rollen" to settings.exemptRoleIds.size.toString(),
-            "Ausgenommene Kanäle" to settings.exemptChannelIds.size.toString()
+            guild, "word_filter_changed", userId,
+            "alerts" to (settings.alertChannelId?.let { "<#$it>" } ?: Texts.of(guild.idLong)["log.none"]),
+            "timeout" to if (settings.timeoutSeconds > 0) LogMessages.of(guild.idLong).duration(settings.timeoutSeconds / 60)
+            else Texts.of(guild.idLong)["log.none"],
+            "exempt_roles" to settings.exemptRoleIds.size.toString(),
+            "exempt_channels" to settings.exemptChannelIds.size.toString()
         )
         Result.SAVED
     } ?: Result.SAVED
@@ -241,7 +243,7 @@ class WordFilterManager(
 
     private fun canTimeOut(guild: Guild) = guild.selfMember.hasPermission(Permission.MODERATE_MEMBERS)
 
-    private fun kind(isPattern: Boolean) = if (isPattern) "Regex" else "Wort"
+    private fun kind(guild: Guild, isPattern: Boolean) = Texts.of(guild.idLong)[if (isPattern) "log.pattern" else "log.word"]
 
     private suspend fun attempt(guild: Guild, block: suspend () -> Result?): Result? {
         if (!guild.selfMember.hasPermission(Permission.MANAGE_SERVER)) return Result.NEEDS_MANAGE_SERVER
@@ -264,7 +266,7 @@ class WordFilterManager(
             ?.let { guild.getChannelById(GuildMessageChannel::class.java, it) }
             ?.takeIf { it.canTalk() }
             ?: return
-        logMessageSender.enqueue(listOf(channel), LogMessages.wordFilter(title, userId, *fields))
+        logMessageSender.enqueue(listOf(channel), LogMessages.of(guild.idLong).wordFilter(title, userId, *fields))
     }
 
     companion object {

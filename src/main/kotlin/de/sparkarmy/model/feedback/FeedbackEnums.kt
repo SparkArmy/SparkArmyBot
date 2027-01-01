@@ -6,11 +6,11 @@ enum class FeedbackCategory(val displayName: String) {
     COMMUNITY_SERVER("Community-Server")
 }
 
-/** Added: what the team decided. Votes only count while it is [undecided]. The ordinals are stored. */
-enum class FeedbackStatus(val displayName: String, val undecided: Boolean) {
-    OPEN("Offen", true),
-    IN_REVIEW("In Prüfung", true),
-    ACCEPTED("Angenommen", false),
-    REJECTED("Abgelehnt", false),
-    DONE("Umgesetzt", false)
+/** Added: what the team decided, named by the texts under "feedback_status". Votes only count while it is [undecided]. The ordinals are stored. */
+enum class FeedbackStatus(val undecided: Boolean) {
+    OPEN(true),
+    IN_REVIEW(true),
+    ACCEPTED(false),
+    REJECTED(false),
+    DONE(false)
 }

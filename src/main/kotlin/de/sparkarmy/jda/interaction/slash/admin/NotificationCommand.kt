@@ -168,7 +168,7 @@ class NotificationCommand(
         )
         val key = if (cannotPing(channel, role)) "notification.created_no_ping" else "notification.created"
         answer(hook, localizationContext, key, "id" to saved.id, "name" to sourceName)
-        log(event, "Benachrichtigung erstellt", saved)
+        log(event, "notification_created", saved)
         // Last, as it asks the hub of YouTube.
         if (platform == NotificationPlatform.YOUTUBE) hub.updateSubscriptions()
     }
@@ -200,7 +200,7 @@ class NotificationCommand(
         val target = event.guild.getChannelById(GuildMessageChannel::class.java, saved.channelId)
         val noPing = target != null && cannotPing(target, saved.roleId?.let { event.guild.getRoleById(it) })
         event.replyLocalizedEphemeral(localizationContext, if (noPing) "notification.updated_no_ping" else "notification.updated").queue()
-        log(event, "Benachrichtigung geändert", saved)
+        log(event, "notification_changed", saved)
     }
 
     suspend fun delete(
@@ -215,7 +215,7 @@ class NotificationCommand(
         }
         service.delete(id)
         event.replyLocalizedEphemeral(localizationContext, "notification.deleted").queue()
-        log(event, "Benachrichtigung gelöscht", notification)
+        log(event, "notification_deleted", notification)
     }
 
     suspend fun list(
@@ -279,7 +279,7 @@ class NotificationCommand(
             ?: return
         logMessageSender.enqueue(
             listOf(channel),
-            LogMessages.notification(
+            LogMessages.of(event.guild.idLong).notification(
                 title, notification.id, notification.platform.displayName, notification.sourceName,
                 notification.channelId, notification.roleId, event.user.idLong
             )

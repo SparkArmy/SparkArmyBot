@@ -16,6 +16,8 @@ object Guilds: IdTable<Long>("table_guild") {
     val features        = integer("gld_features").bitField<Int, GuildFeature>().nullable()
     // Added: when the bot left the server, null while it is a member.
     val leftAt          = long("gld_left_at").nullable()
+    // Added: BotLanguage ordinal, null if it is chosen automatically. See V0.11.5.0.
+    val language        = integer("gld_language").nullable()
 
     override val primaryKey = PrimaryKey(id, name = "table_guild_id_pk")
 }

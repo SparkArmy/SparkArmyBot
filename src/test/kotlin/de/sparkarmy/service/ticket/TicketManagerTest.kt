@@ -2,6 +2,7 @@ package de.sparkarmy.service.ticket
 
 import de.sparkarmy.model.ticket.TicketColor
 import de.sparkarmy.model.ticket.TicketMode
+import de.sparkarmy.service.language.Texts
 import de.sparkarmy.service.logging.LogMessageSender
 import de.sparkarmy.service.logging.LoggingService
 import de.sparkarmy.service.persistence.PersistenceService
@@ -106,8 +107,8 @@ class TicketManagerTest {
         every { hint(GuildMessageChannel::class); getChannelById(GuildMessageChannel::class.java, TICKET_CHANNEL) } returns thread
     }
     private val buttons = object : TicketManager.Buttons {
-        override suspend fun ticket(ticketId: Long): List<ActionRowChildComponent> = listOf(Button.primary("a", "a"))
-        override suspend fun join(ticketId: Long): ActionRowChildComponent = Button.primary("b", "b")
+        override suspend fun ticket(ticketId: Long, texts: Texts): List<ActionRowChildComponent> = listOf(Button.primary("a", "a"))
+        override suspend fun join(ticketId: Long, texts: Texts): ActionRowChildComponent = Button.primary("b", "b")
         override suspend fun rating(ticketId: Long): List<ActionRowChildComponent> = listOf(Button.primary("c", "c"))
     }
 

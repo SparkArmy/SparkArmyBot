@@ -1,5 +1,6 @@
 package de.sparkarmy.service.notification
 
+import de.sparkarmy.service.language.Texts
 import de.sparkarmy.service.logging.LogMessageSender
 import de.sparkarmy.service.notification.NotificationService.Notification
 import de.sparkarmy.service.notification.NotificationService.OpenPost
@@ -28,7 +29,7 @@ class NotificationPublisher(
         val postId = service.claim(notification, content) ?: return false
         val sent = sender.send(
             listOf(channel),
-            NotificationMessages.published(notification, content),
+            NotificationMessages.published(notification, content, Texts.of(notification.guildId)),
             LogMessageSender.Appearance(notification.platform.displayName, notification.roleId)
         )
         if (sent == null) {
@@ -44,7 +45,9 @@ class NotificationPublisher(
         // Marked first: if the message is gone, trying again would not help.
         service.markEnded(post.id)
         val channel = guild.getChannelById(GuildMessageChannel::class.java, post.channelId) ?: return
-        val message = NotificationMessages.streamEnded(post.notification.sourceName, post.title, post.url, duration)
+        val message = NotificationMessages.streamEnded(
+            post.notification.sourceName, post.title, post.url, duration, Texts.of(post.notification.guildId)
+        )
         sender.edit(channel, post.messageId ?: return, message)
     }
 }

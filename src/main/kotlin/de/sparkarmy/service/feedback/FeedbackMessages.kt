@@ -2,17 +2,18 @@ package de.sparkarmy.service.feedback
 
 import de.sparkarmy.model.feedback.FeedbackStatus
 import de.sparkarmy.service.feedback.FeedbackService.Feedback
+import de.sparkarmy.service.language.Texts
 import de.sparkarmy.service.logging.LogMessages
 import dev.freya02.botcommands.jda.ktx.messages.MessageCreate
 import net.dv8tion.jda.api.components.actionrow.ActionRowChildComponent
 import net.dv8tion.jda.api.utils.messages.MessageCreateData
 import java.awt.Color
 
-/** Added: the public message of feedback, German like the other public texts of the bot. */
+/** Added: the public message of feedback, in the language of the server. */
 object FeedbackMessages {
 
     /** All limits together stay below the 4000 characters of a message. */
-    fun feedback(feedback: Feedback, buttons: List<ActionRowChildComponent>): MessageCreateData =
+    fun feedback(feedback: Feedback, buttons: List<ActionRowChildComponent>, texts: Texts): MessageCreateData =
         MessageCreate(useComponentsV2 = true) {
             container {
                 accentColor = color(feedback.status)
@@ -21,11 +22,11 @@ object FeedbackMessages {
                 separator()
                 text(
                     listOfNotNull(
-                        "**Kategorie:** ${feedback.category.displayName}",
-                        feedback.authorId?.let { "**Von:** <@$it>" },
-                        "**Status:** ${feedback.status.displayName}",
-                        feedback.comment?.let { "**Antwort des Teams:** $it" },
-                        "**Stimmen:** 👍 ${feedback.votesFor} · 👎 ${feedback.votesAgainst}"
+                        "**${texts["field.category"]}:** ${feedback.category.displayName}",
+                        feedback.authorId?.let { "**${texts["feedback.from"]}:** <@$it>" },
+                        "**${texts["field.status"]}:** ${texts["feedback_status.${feedback.status.name.lowercase()}"]}",
+                        feedback.comment?.let { "**${texts["feedback.answer"]}:** $it" },
+                        "**${texts["feedback.votes"]}:** 👍 ${feedback.votesFor} · 👎 ${feedback.votesAgainst}"
                     ).joinToString("\n")
                 )
                 if (buttons.isNotEmpty()) actionRow(buttons)
@@ -33,14 +34,14 @@ object FeedbackMessages {
         }
 
     /** Replaces feedback whose author asked for the erasure of their data. */
-    fun erased(): MessageCreateData = MessageCreate(useComponentsV2 = true) {
+    fun erased(texts: Texts): MessageCreateData = MessageCreate(useComponentsV2 = true) {
         container {
             accentColor = Color(0x95, 0xA5, 0xA6)
-            text(ERASED_TITLE)
+            text(erasedTitle(texts))
         }
     }
 
-    const val ERASED_TITLE = "Gelöschtes Feedback"
+    fun erasedTitle(texts: Texts): String = texts["feedback.erased"]
 
     private fun color(status: FeedbackStatus) = when (status) {
         FeedbackStatus.OPEN -> Color(0x34, 0x98, 0xDB)

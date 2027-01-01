@@ -95,7 +95,7 @@ class LogMessageSender {
                         val dropped = queue.dropped.getAndSet(0)
                         if (dropped > 0) {
                             logger.warn { "Dropped $dropped log messages for channel ${job.channels.first().idLong}" }
-                            send(job.channels, LogMessages.dropped(dropped))
+                            send(job.channels, LogMessages.of(job.channels.first().guild.idLong).dropped(dropped))
                         }
                     }
                 } catch (e: Exception) {

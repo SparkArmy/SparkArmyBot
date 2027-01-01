@@ -5,6 +5,7 @@ import de.sparkarmy.database.entity.ModerationLogEntity
 import de.sparkarmy.database.table.Guilds
 import de.sparkarmy.model.GuildFeature
 import de.sparkarmy.model.honeypot.ModerationAction
+import de.sparkarmy.service.language.Texts
 import de.sparkarmy.service.moderation.ModerationService
 import de.sparkarmy.service.persistence.PersistenceService
 import de.sparkarmy.service.punishment.DurationParser
@@ -235,7 +236,7 @@ class PunishmentCommand(
                 durationMinutes = minutes,
                 channelId = event.channel.idLong
             ),
-            ::appealButton
+            { appealButton(it, event.guild.idLong) }
         )
         val text = when {
             result.problem != null -> ctx.localizeUser(result.problem.key)
@@ -360,8 +361,8 @@ class PunishmentCommand(
     }
 
     /** Works after a restart and without a time limit, the user may only see the DM much later. */
-    private suspend fun appealButton(punishmentId: Long): Button =
-        buttons.primary("Einspruch einlegen").persistent {
+    private suspend fun appealButton(punishmentId: Long, guildId: Long): Button =
+        buttons.primary(Texts.of(guildId)["button.appeal"]).persistent {
             bindTo(APPEAL, punishmentId)
             noTimeout()
         }

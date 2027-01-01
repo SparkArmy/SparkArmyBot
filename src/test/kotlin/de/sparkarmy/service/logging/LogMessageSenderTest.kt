@@ -36,7 +36,7 @@ import java.util.concurrent.CountDownLatch
 class LogMessageSenderTest {
 
     private val sender = LogMessageSender()
-    private val message = LogMessages.gdprRequest(1L, 2L, Instant.EPOCH)
+    private val message = LogMessages.of(1L).gdprRequest(1L, 2L, Instant.EPOCH)
 
     private fun <T> done(value: T): CompletableFuture<T> = CompletableFuture.completedFuture(value)
     private fun <T> failed(error: Throwable): CompletableFuture<T> = CompletableFuture.failedFuture(error)

@@ -2,6 +2,7 @@ package de.sparkarmy.service.ticket
 
 import de.sparkarmy.model.LogChannelType
 import de.sparkarmy.model.ticket.TicketMode
+import de.sparkarmy.service.language.Texts
 import de.sparkarmy.service.logging.LogMessageSender
 import de.sparkarmy.service.logging.LogMessages
 import de.sparkarmy.service.logging.LogMessages.TicketEvent
@@ -82,8 +83,8 @@ class TicketManager(
 
     /** Creates the buttons, which only work with the framework and therefore cannot be tested. */
     interface Buttons {
-        suspend fun ticket(ticketId: Long): List<ActionRowChildComponent>
-        suspend fun join(ticketId: Long): ActionRowChildComponent
+        suspend fun ticket(ticketId: Long, texts: Texts): List<ActionRowChildComponent>
+        suspend fun join(ticketId: Long, texts: Texts): ActionRowChildComponent
         suspend fun rating(ticketId: Long): List<ActionRowChildComponent>
     }
 
@@ -309,15 +310,16 @@ class TicketManager(
         source: Source?
     ) {
         val pingRoles = ticket.mode == TicketMode.CHANNEL || panel.teamChannelId == null
-        val message = TicketMessages.opened(ticket, panel.welcome, pingRoles, buttons.ticket(ticket.id))
+        val texts = Texts.of(ticket.guildId)
+        val message = TicketMessages.opened(ticket, panel.welcome, pingRoles, buttons.ticket(ticket.id, texts), texts)
         channel.sendMessage(message)
             .setAllowedMentions(emptyList<Message.MentionType>())
             .mentionUsers(ticket.openerId!!)
             .mentionRoles(*(if (pingRoles) ticket.teamRoleIds else emptySet()).toLongArray())
             .await()
-        if (source != null) say(channel, TicketMessages.source(source))
+        if (source != null) say(channel, TicketMessages.source(source, texts))
         if (answers.isNotEmpty()) say(channel, TicketMessages.answers(answers))
-        opensAt(panel)?.let { say(channel, TicketMessages.outsideHours(it)) }
+        opensAt(panel)?.let { say(channel, TicketMessages.outsideHours(it, texts)) }
     }
 
     private suspend fun discard(channel: GuildMessageChannel?) {
@@ -332,7 +334,7 @@ class TicketManager(
     private suspend fun notifyTeam(guild: Guild, teamChannelId: Long, ticket: Ticket, buttons: Buttons) {
         try {
             val channel = guild.getChannelById(GuildMessageChannel::class.java, teamChannelId) ?: return
-            say(channel, TicketMessages.teamNotice(ticket, buttons.join(ticket.id)))
+            say(channel, TicketMessages.teamNotice(ticket, buttons.join(ticket.id, Texts.of(guild.idLong)), Texts.of(guild.idLong)))
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             logger.warn { "Failed to tell the team about ticket ${ticket.id} in guild ${guild.idLong}: $e" }
@@ -349,7 +351,7 @@ class TicketManager(
     suspend fun claim(guild: Guild, ticket: Ticket, member: Member): Problem? = teamAction(ticket, member) {
         persistenceService.ensureUser(member.idLong, member.user.name)
         if (!service.claim(ticket.id, member.idLong)) return Problem.ALREADY_CLAIMED
-        handlerChanged(guild, ticket, member, "<@${member.idLong}> hat das Ticket übernommen.")
+        handlerChanged(guild, ticket, member, Texts.of(guild.idLong)["ticket.claimed", "user" to "<@${member.idLong}>"])
         postLog(guild, ticket, TicketEvent.CLAIMED, member.idLong)
         null
     }
@@ -359,7 +361,9 @@ class TicketManager(
         if (!isTeam(target, ticket)) return Problem.TARGET_NOT_TEAM
         persistenceService.ensureUser(target.idLong, target.user.name)
         service.setHandler(ticket.id, target.idLong)
-        handlerChanged(guild, ticket, target, "<@${member.idLong}> hat das Ticket <@${target.idLong}> zugewiesen.")
+        handlerChanged(guild, ticket, target, Texts.of(guild.idLong)[
+            "ticket.assigned", "user" to "<@${member.idLong}>", "target" to "<@${target.idLong}>"
+        ])
         postLog(guild, ticket, TicketEvent.ASSIGNED, member.idLong, target.idLong)
         null
     }
@@ -367,7 +371,7 @@ class TicketManager(
     suspend fun release(guild: Guild, ticket: Ticket, member: Member): Problem? = teamAction(ticket, member) {
         if (ticket.handlerId == null) return Problem.NOT_CLAIMED
         service.setHandler(ticket.id, null)
-        handlerChanged(guild, ticket, null, "<@${member.idLong}> hat das Ticket wieder freigegeben.")
+        handlerChanged(guild, ticket, null, Texts.of(guild.idLong)["ticket.released", "user" to "<@${member.idLong}>"])
         postLog(guild, ticket, TicketEvent.RELEASED, member.idLong)
         null
     }
@@ -433,7 +437,7 @@ class TicketManager(
         teamAction(ticket, member) {
             val openerId = ticket.openerId ?: return Problem.OPENER_UNKNOWN
             val channel = cachedChannel(guild, ticket) ?: return Problem.CHANNEL_GONE
-            channel.sendMessage(TicketMessages.closeRequest(ticket, buttons))
+            channel.sendMessage(TicketMessages.closeRequest(ticket, buttons, Texts.of(guild.idLong)))
                 .setAllowedMentions(emptyList<Message.MentionType>())
                 .mentionUsers(openerId)
                 .await()
@@ -455,7 +459,8 @@ class TicketManager(
 
         postLog(guild, ticket, TicketEvent.CLOSED, member.idLong, reason = reason)
         try {
-            val text = "<@${member.idLong}> hat das Ticket geschlossen." + reason?.let { "\n**Grund:** $it" }.orEmpty()
+            val texts = Texts.of(guild.idLong)
+            val text = texts["ticket.closed", "user" to "<@${member.idLong}>"] + reason?.let { "\n**${texts["field.reason"]}:** $it" }.orEmpty()
             cachedChannel(guild, ticket)?.let { say(it, TicketMessages.notice(text)) }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
@@ -470,7 +475,7 @@ class TicketManager(
         postLog(guild, ticket, TicketEvent.CLOSED, null, reason = reason)
         try {
             cachedChannel(guild, ticket)?.let {
-                say(it, TicketMessages.notice("Das Ticket wurde automatisch geschlossen.\n**Grund:** $reason"))
+                say(it, TicketMessages.notice(Texts.of(guild.idLong)["ticket.closed_automatically", "reason" to reason]))
             }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
@@ -495,7 +500,7 @@ class TicketManager(
 
         // Any message after the warning starts all over again.
         if (ticket.warningMessageId == latestId) {
-            return age >= WARNING_PERIOD && closeAutomatically(guild, ticket, "Keine Antwort")
+            return age >= WARNING_PERIOD && closeAutomatically(guild, ticket, Texts.of(guild.idLong)["ticket.reason_no_answer"])
         }
         val days = if (ticket.mode == TicketMode.THREAD) minOf(panel.options.closeAfterDays, MAX_THREAD_DAYS)
         else panel.options.closeAfterDays
@@ -506,7 +511,7 @@ class TicketManager(
             .firstOrNull { !it.author.isBot && !it.isWebhookMessage && !it.type.isSystem }?.author?.idLong
         if (lastAuthor == null || lastAuthor == openerId) return false
 
-        val warning = channel.sendMessage(TicketMessages.closeWarning(ticket))
+        val warning = channel.sendMessage(TicketMessages.closeWarning(ticket, Texts.of(guild.idLong)))
             .setAllowedMentions(emptyList<Message.MentionType>())
             .mentionUsers(openerId)
             .await()
@@ -521,7 +526,7 @@ class TicketManager(
         if (!panel.options.rating) return
         try {
             guild.jda.retrieveUserById(openerId).await().openPrivateChannel().await()
-                .sendMessage(TicketMessages.ratingRequest(guild.name, ticket, buttons.rating(ticket.id)))
+                .sendMessage(TicketMessages.ratingRequest(guild.name, ticket, buttons.rating(ticket.id), Texts.of(guild.idLong)))
                 .await()
         } catch (e: Exception) {
             if (e is CancellationException) throw e
@@ -559,7 +564,7 @@ class TicketManager(
                 is TextChannel -> setAccess(channel, ticket, writable = true)
             }
             service.reopen(ticket.id)
-            say(channel, TicketMessages.notice("<@${member.idLong}> hat das Ticket wieder geöffnet."))
+            say(channel, TicketMessages.notice(Texts.of(guild.idLong)["ticket.reopened", "user" to "<@${member.idLong}>"]))
             postLog(guild, ticket, TicketEvent.REOPENED, member.idLong)
             null
         }
@@ -600,7 +605,7 @@ class TicketManager(
         stars: Int? = null
     ) = postLog(
         guild,
-        LogMessages.ticket(event, ticket.id, ticket.panelTitle, ticket.channelId, ticket.openerId, userId, targetId, reason, stars)
+        LogMessages.of(guild.idLong).ticket(event, ticket.id, ticket.panelTitle, ticket.channelId, ticket.openerId, userId, targetId, reason, stars)
     )
 
     /** There is no fallback channel, tickets must not show up in public. */

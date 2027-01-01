@@ -9,6 +9,7 @@ import de.sparkarmy.service.archive.ArchiveService.SavedOverride
 import de.sparkarmy.service.feedback.FeedbackManager.Problem
 import de.sparkarmy.service.feedback.FeedbackService.Target
 import de.sparkarmy.service.gdpr.GdprService
+import de.sparkarmy.service.language.Texts
 import de.sparkarmy.service.logging.LogMessageSender
 import de.sparkarmy.service.logging.LoggingService
 import de.sparkarmy.service.logging.MessageCache
@@ -161,7 +162,7 @@ class FeedbackTest {
         GdprService(db, MessageCache(), UserCacheView(db)).eraseUserData(AUTHOR, GUILD)
         manager.cleanErased(guild)
         manager.cleanErased(guild)
-        verify(exactly = 1) { renamed.setName(FeedbackMessages.ERASED_TITLE) }
+        verify(exactly = 1) { renamed.setName(FeedbackMessages.erasedTitle(Texts.of(1L))) }
         coVerify(exactly = 1) { sender.edit(thread, THREAD, any()) }
     }
 

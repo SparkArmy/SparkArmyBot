@@ -16,5 +16,6 @@ class Guild(id: EntityID<Long>): Entity<Long>(id) {
     var guildFeatures by Guilds.features
     // Added
     var leftAt by Guilds.leftAt
+    var language: Int? by Guilds.language
 //    var guildPunishmentConfig by optionalRelated(GuildPunishmentConfig)
 }

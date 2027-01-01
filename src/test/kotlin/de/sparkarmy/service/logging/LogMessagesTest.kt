@@ -22,7 +22,7 @@ class LogMessagesTest {
 
     @Test
     fun `fields without a value are left out`() {
-        val text = text(LogMessages.catchZoneHit(1L, 2L, ModerationAction.BAN, null, null, "spam"))
+        val text = text(LogMessages.of(1L).catchZoneHit(1L, 2L, ModerationAction.BAN, null, null, "spam"))
         assertTrue("Catch-Zone ausgelöst" in text)
         assertTrue("<@1>" in text && "<#2>" in text && "**Grund:** spam" in text)
         assertFalse("Rolle" in text || "Dauer" in text)
@@ -32,7 +32,7 @@ class LogMessagesTest {
     fun `many roles and a long reason stay below the limit`() {
         val ids = List(250) { 1_000_000_000_000_000_000L + it }
         val text = text(
-            LogMessages.moderationAction(null, 1L, 2L, ids, ids, null, "*".repeat(5000), Instant.now())
+            LogMessages.of(1L).moderationAction(null, 1L, 2L, ids, ids, null, "*".repeat(5000), Instant.now())
         )
         assertTrue(text.length <= Message.MAX_CONTENT_LENGTH_COMPONENT_V2) { "${text.length}" }
         assertTrue("und 225 weitere" in text)
@@ -46,7 +46,7 @@ class LogMessagesTest {
 
     @Test
     fun `durations are split into days, hours and minutes`() {
-        assertEquals("1 Tg. 1 Std. 1 Min.", LogMessages.duration(1501))
-        assertEquals("2 Std.", LogMessages.duration(120))
+        assertEquals("1 Tg. 1 Std. 1 Min.", LogMessages.of(1L).duration(1501))
+        assertEquals("2 Std.", LogMessages.of(1L).duration(120))
     }
 }

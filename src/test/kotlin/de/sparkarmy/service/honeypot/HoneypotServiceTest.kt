@@ -6,6 +6,7 @@ import de.sparkarmy.database.entity.HoneypotConfigEntity
 import de.sparkarmy.model.GuildFeature
 import de.sparkarmy.model.honeypot.HoneypotAction
 import de.sparkarmy.service.honeypot.HoneypotService.ValidationError
+import de.sparkarmy.service.language.Texts
 import de.sparkarmy.testDb
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -174,7 +175,7 @@ class HoneypotServiceTest {
     /** Added: the message in the channel uses Components v2. */
     @Test
     fun `the message is a container with the text and the optional image`() {
-        fun parts(imageUrl: String?) = HoneypotService.message("**Stop**", imageUrl, 12).let {
+        fun parts(imageUrl: String?) = HoneypotService.message("**Stop**", imageUrl, 12, Texts.of(1L)).let {
             assertTrue(it.isUsingComponentsV2)
             it.components.single().asContainer().components
         }

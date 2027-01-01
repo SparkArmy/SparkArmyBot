@@ -164,7 +164,7 @@ class HoneypotListener(
 
     /** Added: returns null if the user cannot get DMs, which is no reason not to punish them. */
     private suspend fun sendDm(guild: Guild, user: User, config: HoneypotService.ConfigDto): Message? = try {
-        val message = LogMessages.catchZoneDm(
+        val message = LogMessages.of(guild.idLong).catchZoneDm(
             guildName = guild.name,
             action = mapHoneypotToModerationAction(config.action),
             durationMinutes = config.timeoutMinutes,
@@ -304,14 +304,14 @@ class HoneypotListener(
             }
             logMessageSender.enqueue(
                 channels,
-                LogMessages.catchZoneHit(
+                LogMessages.of(guild.idLong).catchZoneHit(
                     userId = user.idLong,
                     channelId = config.channelId,
                     action = action,
                     roleId = config.roleId,
                     durationMinutes = config.timeoutMinutes,
                     reason = config.reason,
-                    unbanButton = if (action == ModerationAction.BAN) createUnbanButton(logId) else null
+                    unbanButton = if (action == ModerationAction.BAN) createUnbanButton(guild.idLong, logId) else null
                 )
             )
         } catch (e: Exception) {
@@ -321,8 +321,8 @@ class HoneypotListener(
     }
 
     /** Added: the announcement is more important than its button. */
-    private suspend fun createUnbanButton(logId: Long): ActionRowChildComponent? = try {
-        unbanButton.create(logId)
+    private suspend fun createUnbanButton(guildId: Long, logId: Long): ActionRowChildComponent? = try {
+        unbanButton.create(guildId, logId)
     } catch (e: Exception) {
         if (e is CancellationException) throw e
         logger.warn { "Failed to create the unban button for log entry $logId: $e" }

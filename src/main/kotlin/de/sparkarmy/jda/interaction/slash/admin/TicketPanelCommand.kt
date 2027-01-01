@@ -302,8 +302,8 @@ class TicketPanelCommand(
 
         ticketManager.postLog(
             guild,
-            LogMessages.ticketPanel(
-                if (old == null) "Ticket-Panel erstellt" else "Ticket-Panel geändert",
+            LogMessages.of(guild.idLong).ticketPanel(
+                if (old == null) "panel_created" else "panel_changed",
                 saved.id, saved.title, event.user.idLong, saved.teamRoleIds,
                 old?.let { changes(it, saved) }.orEmpty()
             )
@@ -311,17 +311,17 @@ class TicketPanelCommand(
         answer(if (published) "ticket.panel_saved" else "ticket.panel_not_sent", "id" to saved.id)
     }
 
-    /** Names of the changed settings, German like the log. */
+    /** Keys of the changed settings, see [LogMessages]. */
     private fun changes(old: Panel, new: Panel): List<String> = listOfNotNull(
-        "Titel".takeIf { old.title != new.title },
-        "Text".takeIf { old.description != new.description },
-        "Button".takeIf { old.buttonLabel != new.buttonLabel },
-        "Begrüßung".takeIf { old.welcome != new.welcome },
-        "Fragen".takeIf { old.questions != new.questions },
-        "Teamrollen".takeIf { old.teamRoleIds != new.teamRoleIds },
-        "Thread/Kanal".takeIf { old.mode != new.mode },
-        "Kategorie".takeIf { old.categoryId != new.categoryId },
-        "Team-Kanal".takeIf { old.teamChannelId != new.teamChannelId }
+        "title".takeIf { old.title != new.title },
+        "text".takeIf { old.description != new.description },
+        "button".takeIf { old.buttonLabel != new.buttonLabel },
+        "welcome".takeIf { old.welcome != new.welcome },
+        "questions".takeIf { old.questions != new.questions },
+        "team_roles".takeIf { old.teamRoleIds != new.teamRoleIds },
+        "mode".takeIf { old.mode != new.mode },
+        "category".takeIf { old.categoryId != new.categoryId },
+        "team_channel".takeIf { old.teamChannelId != new.teamChannelId }
     )
 
     suspend fun delete(
@@ -346,8 +346,8 @@ class TicketPanelCommand(
             }
             ticketManager.postLog(
                 event.guild,
-                LogMessages.ticketPanel(
-                    "Ticket-Panel gelöscht", found.id, found.title, event.user.idLong, found.teamRoleIds, emptyList()
+                LogMessages.of(event.guild.idLong).ticketPanel(
+                    "panel_deleted", found.id, found.title, event.user.idLong, found.teamRoleIds, emptyList()
                 )
             )
         }
@@ -498,8 +498,8 @@ class TicketPanelCommand(
         }
         ticketManager.postLog(
             guild,
-            LogMessages.ticketPanel(
-                if (old == null) "Multi-Panel erstellt" else "Multi-Panel geändert",
+            LogMessages.of(guild.idLong).ticketPanel(
+                if (old == null) "multi_panel_created" else "multi_panel_changed",
                 saved.id, saved.title, event.user.idLong, emptySet(), emptyList()
             )
         )
@@ -521,7 +521,7 @@ class TicketPanelCommand(
             ticketManager.deleteMultiPanel(event.guild, found)
             ticketManager.postLog(
                 event.guild,
-                LogMessages.ticketPanel("Multi-Panel gelöscht", found.id, found.title, event.user.idLong, emptySet(), emptyList())
+                LogMessages.of(event.guild.idLong).ticketPanel("multi_panel_deleted", found.id, found.title, event.user.idLong, emptySet(), emptyList())
             )
         }
         val key = if (found != null) "ticket.multi_deleted" else "ticket.multi_not_found"

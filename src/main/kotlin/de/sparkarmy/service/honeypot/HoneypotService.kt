@@ -7,6 +7,7 @@ import de.sparkarmy.database.table.Guilds
 import de.sparkarmy.database.table.HoneypotConfigs
 import de.sparkarmy.model.GuildFeature
 import de.sparkarmy.model.honeypot.HoneypotAction
+import de.sparkarmy.service.language.Texts
 import dev.freya02.botcommands.jda.ktx.messages.MessageCreate
 import io.github.freya022.botcommands.api.core.service.annotations.BService
 import kotlinx.coroutines.sync.Mutex
@@ -292,14 +293,14 @@ class HoneypotService(private val dbContext: DBContext) {
          * The message posted into the honeypot channel.
          * Changed: a Components v2 container with the image below the text, it was plain text with a link.
          */
-        fun message(content: String, imageUrl: String?, hits: Long): MessageCreateData = MessageCreate(useComponentsV2 = true) {
+        fun message(content: String, imageUrl: String?, hits: Long, texts: Texts): MessageCreateData = MessageCreate(useComponentsV2 = true) {
             container {
                 accentColor = Color(0xE7, 0x4C, 0x3C)
                 text(content)
                 if (!imageUrl.isNullOrBlank()) components += MediaGallery.of(MediaGalleryItem.fromUrl(imageUrl))
                 // Added: the counter.
                 separator()
-                text("-# Bisher erwischt: **$hits**")
+                text(texts["catch_zone.counter", "count" to hits])
             }
         }
 

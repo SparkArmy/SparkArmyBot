@@ -281,8 +281,8 @@ class TicketSettingsCommand(
             notice = if (published) "ticket.settings_saved" else "ticket.panel_not_sent"
             ticketManager.postLog(
                 member.guild,
-                LogMessages.ticketPanel(
-                    "Ticket-Panel geändert", panel.id, panel.title, member.idLong, emptySet(), changes(old, new)
+                LogMessages.of(member.guild.idLong).ticketPanel(
+                    "panel_changed", panel.id, panel.title, member.idLong, emptySet(), changes(old, new)
                 )
             )
         }
@@ -306,7 +306,7 @@ class TicketSettingsCommand(
             "$it\n(${options.timezone}, ${text(if (options.blockOutsideHours) "hours_block" else "hours_notice")})"
         }
         return "**#${panel.id} ${panel.title}**\n" + listOf(
-            "button" to listOfNotNull(options.color.displayName, options.emoji).joinToString(" "),
+            "button" to listOfNotNull(text("color_${options.color.name.lowercase()}"), options.emoji).joinToString(" "),
             "max_open" to options.maxOpen.toString(),
             "close_on_leave" to yesNo(options.closeOnLeave),
             "close_after_days" to if (options.closeAfterDays == 0) text("never") else options.closeAfterDays.toString(),
@@ -317,18 +317,18 @@ class TicketSettingsCommand(
         ).joinToString("\n") { (key, value) -> "**${text(key)}:** $value" }
     }
 
-    /** German like the log. */
+    /** Keys of the changed settings, see [LogMessages]. */
     private fun changes(old: Options, new: Options): List<String> = listOfNotNull(
-        "Farbe".takeIf { old.color != new.color },
-        "Emoji".takeIf { old.emoji != new.emoji },
-        "Tickets pro Person".takeIf { old.maxOpen != new.maxOpen },
-        "Automatisches Schließen".takeIf {
+        "color".takeIf { old.color != new.color },
+        "emoji".takeIf { old.emoji != new.emoji },
+        "max_open".takeIf { old.maxOpen != new.maxOpen },
+        "auto_close".takeIf {
             old.closeOnLeave != new.closeOnLeave || old.closeAfterDays != new.closeAfterDays
         },
-        "Bewertung".takeIf { old.rating != new.rating },
-        "Erlaubte Rollen".takeIf { old.allowedRoleIds != new.allowedRoleIds },
-        "Gesperrte Rollen".takeIf { old.deniedRoleIds != new.deniedRoleIds },
-        "Support-Zeiten".takeIf {
+        "rating".takeIf { old.rating != new.rating },
+        "allowed_roles".takeIf { old.allowedRoleIds != new.allowedRoleIds },
+        "denied_roles".takeIf { old.deniedRoleIds != new.deniedRoleIds },
+        "support_hours".takeIf {
             old.supportHours != new.supportHours || old.timezone != new.timezone ||
                 old.blockOutsideHours != new.blockOutsideHours
         }

@@ -332,6 +332,18 @@
     "intro": "Passende Nachrichten werden immer blockiert. Jede Auswahl gilt sofort.",
     "public_alerts": "⚠️ Den Kanal für Meldungen können alle sehen. Dort steht auch der Text der blockierten Nachrichten."
   },
+  "bot_status": {
+    "permission_denied": "Diesen Befehl dürfen nur Administratoren des Entwickler-Servers verwenden.",
+    "added": "✅ Hinzugefügt: {entry}",
+    "removed": "✅ Entfernt: {entry}",
+    "shown": "✅ Wird jetzt für 10 Minuten angezeigt: {entry}",
+    "not_found": "Diesen Eintrag gibt es nicht. `/bot-status list` zeigt alle mit ihrer Nummer.",
+    "list_empty": "Es gibt noch keine Einträge, der Bot zeigt den Standard-Status.",
+    "empty": "Der Text ist leer.",
+    "too_long": "Der Text ist zu lang, Discord erlaubt höchstens 128 Zeichen.",
+    "link_invalid": "Für einen Stream brauche ich einen Link der Form `https://www.twitch.tv/…` oder `https://www.youtube.com/watch?v=…`.",
+    "link_not_allowed": "Ein Link ist nur beim Typ „Streamt“ möglich."
+  },
   "features": {
     "permission_denied": "Dafür brauchst du Administratorrechte.",
     "disabled": "Dieses Feature ist auf diesem Server ausgeschaltet.",

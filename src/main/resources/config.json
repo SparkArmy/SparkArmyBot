@@ -4,7 +4,8 @@
     "token": "your bot token",
     "secret": "your o-auth secret",
     "redirect": "your redirect url",
-    "messageContent": false
+    "messageContent": false,
+    "developerGuildId": null
   },
   "database": {
     "host": "your postgres host",

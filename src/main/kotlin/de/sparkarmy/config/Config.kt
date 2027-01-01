@@ -20,6 +20,8 @@ data class Discord(
      * the Developer Portal, and has to approve it for bots with 10,000 users or more.
      */
     val messageContent: Boolean = false,
+    /** Added: the only server with `/bot-status`. Nobody gets the command without it. */
+    val developerGuildId: Long? = null,
 )
 
 data class Database(

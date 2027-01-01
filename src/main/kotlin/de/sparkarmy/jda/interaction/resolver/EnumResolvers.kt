@@ -1,5 +1,6 @@
 package de.sparkarmy.jda.interaction.resolver
 
+import de.sparkarmy.model.BotActivity
 import de.sparkarmy.model.LogChannelType
 import de.sparkarmy.model.honeypot.HoneypotAction
 import de.sparkarmy.model.honeypot.ModerationAction
@@ -46,6 +47,12 @@ object EnumResolvers {
     fun feedbackCategoryResolver() = enumResolver<FeedbackCategory>(*FeedbackCategory.entries.toTypedArray()) {
         nameFunction { it.displayName }
     }
+
+    /** Added: types for `/bot-status`; UNKNOWN is only the default of the database. */
+    @Resolver
+    fun botActivityResolver() = enumResolver<BotActivity>(
+        *BotActivity.entries.filter { it != BotActivity.UNKNOWN }.toTypedArray()
+    ) { nameFunction { it.displayName } }
 
     /** Log channel types for `/logging`. */
     @Resolver

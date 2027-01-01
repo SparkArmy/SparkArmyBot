@@ -30,7 +30,8 @@ class GuildRetentionServiceTest {
 
     init {
         File(javaClass.getResource("/db/migration")!!.toURI()).listFiles()!!
-            .filterNot { it.name.startsWith("V0.3.2.0__") }
+            // Changed: V0.11.1.0 only moves a sequence, with functions H2 does not know.
+            .filterNot { it.name.startsWith("V0.3.2.0__") || it.name.startsWith("V0.11.1.0__") }
             .sortedWith(compareBy(versionOrder) { file -> file.name.drop(1).substringBefore("__").split(".").map { it.toInt() } })
             .forEach { sql(forH2(it.readText())) }
     }

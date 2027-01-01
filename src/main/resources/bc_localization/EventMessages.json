@@ -307,6 +307,18 @@
     "intro": "Matching messages are always blocked. Every choice applies right away.",
     "public_alerts": "⚠️ Everyone can see the channel for reports. It also shows the text of the blocked messages."
   },
+  "bot_status": {
+    "permission_denied": "Only administrators of the developer server may use this command.",
+    "added": "✅ Added: {entry}",
+    "removed": "✅ Removed: {entry}",
+    "shown": "✅ Now shown for 10 minutes: {entry}",
+    "not_found": "There is no such entry. `/bot-status list` shows all of them with their numbers.",
+    "list_empty": "There are no entries yet, the bot shows the default status.",
+    "empty": "The text is empty.",
+    "too_long": "The text is too long, Discord allows up to 128 characters.",
+    "link_invalid": "A stream needs a link like `https://www.twitch.tv/…` or `https://www.youtube.com/watch?v=…`.",
+    "link_not_allowed": "A link is only possible for the type “Streamt”."
+  },
   "features": {
     "permission_denied": "You need administrator permissions for that.",
     "disabled": "This feature is turned off on this server.",

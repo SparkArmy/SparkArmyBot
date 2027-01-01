@@ -1,58 +1,888 @@
 {
-  "reactionrole": {
-    "name": "reactionrole",
-    "description": "Verwaltet Reaction-Roles fuer Nachrichten",
-    "subcommands": {
-      "create": {
-        "name": "create",
-        "description": "Erstellt eine Reaction-Role fuer eine Nachricht",
-        "options": {
-          "message": {
-            "name": "message",
-            "description": "Die Nachricht (Link oder ID, optional)"
-          },
-          "emoji": {
-            "name": "emoji",
-            "description": "Das Emoji fuer den Button"
-          },
-          "role": {
-            "name": "role",
-            "description": "Die Rolle die vergeben werden soll"
-          },
-          "description": {
-            "name": "description",
-            "description": "Beschreibung der Reaction-Role"
-          },
-          "buttonText": {
-            "name": "buttonText",
-            "description": "Text auf dem Button"
-          }
+  "archive": {
+    "description": "Archiviert Kanäle und stellt sie wieder her",
+    "set-category": {
+      "description": "Legt fest, in welche Kategorie archivierte Kanäle kommen",
+      "options": {
+        "category": {
+          "description": "Archiv-Kategorie"
         }
-      },
-      "delete": {
-        "name": "delete",
-        "description": "Loescht eine Reaction-Role von einer Nachricht",
-        "options": {
-          "message": {
-            "name": "message",
-            "description": "Die Nachricht (Link oder ID)"
-          },
-          "role": {
-            "name": "role",
-            "description": "Die Rolle die entfernt werden soll"
-          }
+      }
+    },
+    "channel": {
+      "description": "Verschiebt einen Kanal ins Archiv, dort kann niemand mehr schreiben",
+      "options": {
+        "channel": {
+          "description": "Standard: dieser Kanal"
         }
-      },
-      "list": {
-        "name": "list",
-        "description": "Listet alle Reaction-Roles des Servers",
-        "options": {
-          "message": {
-            "name": "message",
-            "description": "Die Nachricht (Link oder ID, optional)"
+      }
+    },
+    "restore": {
+      "description": "Holt einen Kanal aus dem Archiv zurück",
+      "options": {
+        "channel": {
+          "description": "Standard: dieser Kanal"
+        }
+      }
+    }
+  },
+  "bot-status": {
+    "description": "Verwaltet den Status des Bots",
+    "add": {
+      "description": "Fügt einen Status hinzu, der Bot wählt alle 10 Minuten einen davon",
+      "options": {
+        "type": {
+          "description": "Was vor dem Text steht",
+          "choices": {
+            "playing": {
+              "name": "Spielt"
+            },
+            "streaming": {
+              "name": "Streamt"
+            },
+            "listening_to": {
+              "name": "Hört"
+            },
+            "watching": {
+              "name": "Schaut"
+            },
+            "custom_text": {
+              "name": "Eigener Text"
+            },
+            "competing_in": {
+              "name": "Tritt an in"
+            }
+          }
+        },
+        "text": {
+          "description": "Höchstens 128 Zeichen"
+        },
+        "link": {
+          "description": "Nur für Streams: twitch.tv/... oder youtube.com/watch?v=..."
+        }
+      }
+    },
+    "list": {
+      "description": "Zeigt alle Einträge mit ihren Nummern"
+    },
+    "remove": {
+      "description": "Entfernt einen Eintrag",
+      "options": {
+        "number": {
+          "description": "Nummer aus der Liste"
+        }
+      }
+    },
+    "show": {
+      "description": "Zeigt einen Eintrag sofort an",
+      "options": {
+        "number": {
+          "description": "Nummer aus der Liste"
+        }
+      }
+    }
+  },
+  "features": {
+    "description": "Schaltet Funktionen des Bots ein oder aus"
+  },
+  "language": {
+    "description": "Zeigt oder ändert die Sprache von Logs, Tickets und anderen öffentlichen Nachrichten",
+    "options": {
+      "language": {
+        "description": "Die neue Sprache",
+        "choices": {
+          "auto": {
+            "name": "Automatisch"
+          },
+          "deutsch": {
+            "name": "Deutsch"
+          },
+          "english": {
+            "name": "English"
           }
         }
       }
     }
+  },
+  "feedback-channel": {
+    "description": "Legt fest, wo Feedback erscheint",
+    "set": {
+      "description": "Legt fest, wo Feedback einer Kategorie erscheint",
+      "options": {
+        "category": {
+          "description": "Worum es im Feedback geht",
+          "choices": {
+            "discord": {
+              "name": "Discord"
+            },
+            "community-server": {
+              "name": "Community-Server"
+            }
+          }
+        },
+        "channel": {
+          "description": "Textkanal, Thread oder Forum"
+        },
+        "team_role": {
+          "description": "Darf neben Admins den Status ändern"
+        }
+      }
+    },
+    "remove": {
+      "description": "Beendet Feedback einer Kategorie, vorhandenes Feedback bleibt",
+      "options": {
+        "category": {
+          "description": "Worum es im Feedback geht",
+          "choices": {
+            "discord": {
+              "name": "Discord"
+            },
+            "community-server": {
+              "name": "Community-Server"
+            }
+          }
+        }
+      }
+    },
+    "list": {
+      "description": "Zeigt, wo Feedback erscheint"
+    }
+  },
+  "feedback": {
+    "description": "Gibt Feedback ab, über das andere abstimmen können",
+    "options": {
+      "category": {
+        "description": "Worum es in deinem Feedback geht",
+        "choices": {
+          "discord": {
+            "name": "Discord"
+          },
+          "community-server": {
+            "name": "Community-Server"
+          }
+        }
+      }
+    }
+  },
+  "gdpr": {
+    "description": "Deine Daten nach der DSGVO",
+    "delete-my-data": {
+      "description": "Beantragt die Löschung deiner Daten"
+    },
+    "list": {
+      "description": "Zeigt offene Löschanfragen (nur Admins)"
+    },
+    "approve": {
+      "description": "Nimmt eine Löschanfrage an und löscht die Daten endgültig (nur Admins)",
+      "options": {
+        "request_id": {
+          "description": "Nummer der Anfrage aus /gdpr list"
+        }
+      }
+    },
+    "reject": {
+      "description": "Lehnt eine Löschanfrage ab (nur Admins)",
+      "options": {
+        "request_id": {
+          "description": "Nummer der Anfrage aus /gdpr list"
+        }
+      }
+    },
+    "status": {
+      "description": "Zeigt den Stand deiner Löschanfrage"
+    }
+  },
+  "catch-zone": {
+    "description": "Verwaltet Kanäle, die Spam-Konten fangen",
+    "create": {
+      "description": "Richtet einen Kanal als Catch-Zone ein",
+      "options": {
+        "channel": {
+          "description": "Kanal der Catch-Zone"
+        },
+        "action": {
+          "description": "Was mit allen passiert, die dort schreiben",
+          "choices": {
+            "ban": {
+              "name": "Ban"
+            },
+            "timeout": {
+              "name": "Timeout"
+            },
+            "kick": {
+              "name": "Kick"
+            },
+            "role_assign": {
+              "name": "Rolle vergeben"
+            },
+            "spy_role": {
+              "name": "Spy-Rolle vergeben"
+            },
+            "undercover_role": {
+              "name": "Undercover-Rolle vergeben"
+            },
+            "log_only": {
+              "name": "Nur protokollieren"
+            },
+            "softban": {
+              "name": "Softban (bannen und sofort entbannen)"
+            }
+          }
+        },
+        "role": {
+          "description": "Rolle, die vergeben wird (nur bei Rollen-Aktionen)"
+        },
+        "timeout": {
+          "description": "Timeout in Minuten (nur bei Timeout)"
+        },
+        "dm": {
+          "description": "Betroffenen den Grund für Ban, Kick oder Timeout per DM nennen (Standard: ja)"
+        }
+      }
+    },
+    "disable": {
+      "description": "Schaltet eine Catch-Zone aus, die Einstellungen bleiben",
+      "options": {
+        "channel": {
+          "description": "Kanal der Catch-Zone"
+        }
+      }
+    },
+    "delete": {
+      "description": "Löscht eine Catch-Zone mit ihren Einstellungen",
+      "options": {
+        "channel": {
+          "description": "Kanal der Catch-Zone"
+        }
+      }
+    },
+    "list": {
+      "description": "Zeigt alle Catch-Zones"
+    },
+    "edit": {
+      "description": "Ändert eine Catch-Zone und ihre Nachricht",
+      "options": {
+        "channel": {
+          "description": "Kanal der Catch-Zone"
+        },
+        "action": {
+          "description": "Was mit allen passiert, die dort schreiben",
+          "choices": {
+            "ban": {
+              "name": "Ban"
+            },
+            "timeout": {
+              "name": "Timeout"
+            },
+            "kick": {
+              "name": "Kick"
+            },
+            "role_assign": {
+              "name": "Rolle vergeben"
+            },
+            "spy_role": {
+              "name": "Spy-Rolle vergeben"
+            },
+            "undercover_role": {
+              "name": "Undercover-Rolle vergeben"
+            },
+            "log_only": {
+              "name": "Nur protokollieren"
+            },
+            "softban": {
+              "name": "Softban (bannen und sofort entbannen)"
+            }
+          }
+        },
+        "role": {
+          "description": "Rolle, die vergeben wird (nur bei Rollen-Aktionen)"
+        },
+        "timeout": {
+          "description": "Timeout in Minuten (nur bei Timeout)"
+        },
+        "dm": {
+          "description": "Betroffenen den Grund für Ban, Kick oder Timeout per DM nennen (Standard: ja)"
+        }
+      }
+    }
+  },
+  "logging": {
+    "description": "Legt fest, wohin der Bot Protokolle schreibt",
+    "set-channel": {
+      "description": "Legt den Log-Kanal für eine Art von Meldungen fest",
+      "options": {
+        "type": {
+          "description": "Art der Meldungen",
+          "choices": {
+            "general": {
+              "name": "Allgemein"
+            },
+            "moderation": {
+              "name": "Moderation"
+            },
+            "gdpr": {
+              "name": "DSGVO"
+            },
+            "message": {
+              "name": "Nachrichten"
+            },
+            "user": {
+              "name": "Benutzer"
+            },
+            "ticket": {
+              "name": "Tickets"
+            }
+          }
+        },
+        "channel": {
+          "description": "Zielkanal"
+        }
+      }
+    },
+    "remove": {
+      "description": "Beendet das Protokoll für eine Art von Meldungen",
+      "options": {
+        "type": {
+          "description": "Art der Meldungen",
+          "choices": {
+            "general": {
+              "name": "Allgemein"
+            },
+            "moderation": {
+              "name": "Moderation"
+            },
+            "gdpr": {
+              "name": "DSGVO"
+            },
+            "message": {
+              "name": "Nachrichten"
+            },
+            "user": {
+              "name": "Benutzer"
+            },
+            "ticket": {
+              "name": "Tickets"
+            }
+          }
+        }
+      }
+    }
+  },
+  "moderation-log": {
+    "description": "Zeigt protokollierte Moderationsaktionen",
+    "list": {
+      "description": "Zeigt die letzten Moderationsaktionen",
+      "options": {
+        "limit": {
+          "description": "Wie viele Einträge höchstens gezeigt werden"
+        },
+        "filter": {
+          "description": "all zeigt auch zurückgenommene Einträge"
+        }
+      }
+    }
+  },
+  "notification": {
+    "description": "Kündigt neue Videos und Streams an",
+    "create": {
+      "description": "Kündigt neue Videos oder Streams an",
+      "options": {
+        "platform": {
+          "description": "YouTube oder Twitch",
+          "choices": {
+            "youtube": {
+              "name": "YouTube"
+            },
+            "twitch": {
+              "name": "Twitch"
+            }
+          }
+        },
+        "source": {
+          "description": "Wessen Videos oder Streams: Name, Link oder YouTube-Kanal-ID"
+        },
+        "channel": {
+          "description": "Wo sie angekündigt werden"
+        },
+        "role": {
+          "description": "Rolle, die gepingt wird"
+        },
+        "text": {
+          "description": "Eigener Text. Platzhalter in geschweiften Klammern: name, title, link. \\n = neue Zeile"
+        }
+      }
+    },
+    "edit": {
+      "description": "Ändert eine Benachrichtigung",
+      "options": {
+        "id": {
+          "description": "Nummer aus /notification list"
+        },
+        "channel": {
+          "description": "Neuer Kanal"
+        },
+        "role": {
+          "description": "Neue Rolle, die gepingt wird"
+        },
+        "text": {
+          "description": "Eigener Text. Platzhalter in geschweiften Klammern: name, title, link. \\n = neue Zeile"
+        },
+        "remove_role": {
+          "description": "Niemanden mehr pingen"
+        },
+        "reset_text": {
+          "description": "Wieder den Standardtext verwenden"
+        }
+      }
+    },
+    "delete": {
+      "description": "Löscht eine Benachrichtigung, gesendete Nachrichten bleiben",
+      "options": {
+        "id": {
+          "description": "Nummer aus /notification list"
+        }
+      }
+    },
+    "list": {
+      "description": "Zeigt alle Benachrichtigungen"
+    }
+  },
+  "punishment": {
+    "description": "Erteilt und verwaltet Strafen",
+    "warn": {
+      "description": "Verwarnt ein Mitglied",
+      "options": {
+        "user": {
+          "description": "Wer bestraft wird"
+        },
+        "reason": {
+          "description": "Grund, wird auch der Person geschickt"
+        }
+      }
+    },
+    "mute": {
+      "description": "Gibt einem Mitglied die Mute-Rolle",
+      "options": {
+        "user": {
+          "description": "Wer bestraft wird"
+        },
+        "reason": {
+          "description": "Grund, wird auch der Person geschickt"
+        },
+        "duration": {
+          "description": "Dauer, z. B. 30m, 12h, 7d; ohne Angabe dauerhaft"
+        }
+      }
+    },
+    "timeout": {
+      "description": "Gibt einem Mitglied einen Timeout",
+      "options": {
+        "user": {
+          "description": "Wer bestraft wird"
+        },
+        "reason": {
+          "description": "Grund, wird auch der Person geschickt"
+        },
+        "duration": {
+          "description": "Dauer, z. B. 30m, 12h, 7d; höchstens 28d"
+        }
+      }
+    },
+    "kick": {
+      "description": "Kickt ein Mitglied",
+      "options": {
+        "user": {
+          "description": "Wer bestraft wird"
+        },
+        "reason": {
+          "description": "Grund, wird auch der Person geschickt"
+        }
+      }
+    },
+    "ban": {
+      "description": "Bannt jemanden dauerhaft",
+      "options": {
+        "user": {
+          "description": "Wer bestraft wird"
+        },
+        "reason": {
+          "description": "Grund, wird auch der Person geschickt"
+        }
+      }
+    },
+    "tempban": {
+      "description": "Bannt jemanden auf Zeit",
+      "options": {
+        "user": {
+          "description": "Wer bestraft wird"
+        },
+        "reason": {
+          "description": "Grund, wird auch der Person geschickt"
+        },
+        "duration": {
+          "description": "Dauer, z. B. 12h, 7d, 2w"
+        }
+      }
+    },
+    "forgive": {
+      "description": "Nimmt eine Strafe zurück",
+      "options": {
+        "user_id": {
+          "description": "ID der bestraften Person"
+        },
+        "type": {
+          "description": "Nötig bei Kicks und Rollenänderungen oder wenn mehrere Strafen gelten",
+          "choices": {
+            "ban": {
+              "name": "Ban"
+            },
+            "timeout": {
+              "name": "Timeout"
+            },
+            "kick": {
+              "name": "Kick"
+            },
+            "role_add": {
+              "name": "Rolle vergeben"
+            },
+            "role_remove": {
+              "name": "Rolle entfernt"
+            },
+            "honeypot_role": {
+              "name": "Catch-Zone-Rolle"
+            },
+            "spy_role": {
+              "name": "Spy-Rolle"
+            },
+            "undercover_role": {
+              "name": "Undercover-Rolle"
+            },
+            "warn": {
+              "name": "Verwarnung"
+            },
+            "mute": {
+              "name": "Mute"
+            },
+            "tempban": {
+              "name": "Tempban"
+            },
+            "softban": {
+              "name": "Softban"
+            }
+          }
+        },
+        "reason": {
+          "description": "Grund, erscheint im Log-Kanal"
+        }
+      }
+    },
+    "delete": {
+      "description": "Löscht den Eintrag einer beendeten Strafe (nur Admins)",
+      "options": {
+        "id": {
+          "description": "Nummer der Strafe aus /moderation-log list, nicht die Benutzer-ID"
+        },
+        "reason": {
+          "description": "Grund, erscheint im Log-Kanal"
+        }
+      }
+    },
+    "setup": {
+      "description": "Zeigt oder ändert die Einstellungen (nur Admins)",
+      "options": {
+        "warn_role": {
+          "description": "Rolle für verwarnte Mitglieder"
+        },
+        "mute_role": {
+          "description": "Rolle für gemutete Mitglieder"
+        },
+        "appeal_channel": {
+          "description": "Kanal für Einsprüche, nicht für alle sichtbar"
+        },
+        "appeal_link": {
+          "description": "Link für Einsprüche nach Ban oder Kick, z. B. ein Formular oder ein eigener Server"
+        },
+        "reset": {
+          "description": "Vorher alle Einstellungen löschen"
+        }
+      }
+    }
+  },
+  "reactionrole": {
+    "description": "Verwaltet Nachrichten, über die sich Mitglieder Rollen geben",
+    "create": {
+      "description": "Erstellt eine Nachricht mit Buttons für Rollen"
+    },
+    "edit": {
+      "description": "Ändert eine Reaction-Role",
+      "options": {
+        "message": {
+          "description": "Link oder ID einer ihrer Nachrichten"
+        }
+      }
+    },
+    "delete": {
+      "description": "Löscht eine Reaction-Role mit ihren Nachrichten oder nur eine ihrer Rollen",
+      "options": {
+        "message": {
+          "description": "Link oder ID einer ihrer Nachrichten"
+        },
+        "role": {
+          "description": "Nur diese Rolle entfernen und die anderen behalten"
+        }
+      }
+    },
+    "list": {
+      "description": "Zeigt alle Reaction-Roles des Servers",
+      "options": {
+        "message": {
+          "description": "Nur die mit dieser Nachricht (Link oder ID)"
+        }
+      }
+    }
+  },
+  "ticket-panel": {
+    "description": "Verwaltet die Nachrichten, über die Tickets geöffnet werden",
+    "create": {
+      "description": "Erstellt ein Panel und sendet seine Nachricht",
+      "options": {
+        "title": {
+          "description": "Titel des Panels"
+        },
+        "channel": {
+          "description": "Wo die Nachricht erscheint; Threads entstehen ebenfalls dort"
+        },
+        "mode": {
+          "description": "Ob Tickets private Threads oder eigene Kanäle sind",
+          "choices": {
+            "thread": {
+              "name": "Thread"
+            },
+            "channel": {
+              "name": "Kanal"
+            }
+          }
+        },
+        "category": {
+          "description": "Nur Kanäle: Kategorie für die Tickets, sonst die des Panels"
+        },
+        "team_channel": {
+          "description": "Nur Threads: Team hier informieren statt die Rollen zu pingen, Beitritt per Button"
+        }
+      }
+    },
+    "edit": {
+      "description": "Ändert ein Panel und seine Nachricht, eine gelöschte wird neu gesendet",
+      "options": {
+        "panel": {
+          "description": "Nummer des Panels aus /ticket-panel list"
+        },
+        "title": {
+          "description": "Neuer Titel"
+        },
+        "mode": {
+          "description": "Für neue Tickets: private Threads oder eigene Kanäle",
+          "choices": {
+            "thread": {
+              "name": "Thread"
+            },
+            "channel": {
+              "name": "Kanal"
+            }
+          }
+        },
+        "category": {
+          "description": "Nur Kanäle: Kategorie für die Tickets, sonst die des Panels"
+        },
+        "team_channel": {
+          "description": "Nur Threads: Team hier informieren statt die Rollen zu pingen, Beitritt per Button"
+        },
+        "ping_team": {
+          "description": "Nur Threads: Team-Kanal nicht mehr nutzen und die Teamrollen pingen"
+        }
+      }
+    },
+    "delete": {
+      "description": "Löscht ein Panel und seine Nachricht, aber keine Tickets",
+      "options": {
+        "panel": {
+          "description": "Nummer des Panels aus /ticket-panel list"
+        }
+      }
+    },
+    "list": {
+      "description": "Zeigt alle Panels"
+    },
+    "multi-create": {
+      "description": "Sendet eine Nachricht, die mehrere vorhandene Panels anbietet",
+      "options": {
+        "title": {
+          "description": "Titel der Nachricht"
+        },
+        "channel": {
+          "description": "Wo die Nachricht erscheint; Tickets entstehen weiter dort, wo ihr Panel ist"
+        },
+        "dropdown": {
+          "description": "Auswahlmenü statt Buttons (Standard: Buttons)"
+        },
+        "keep_messages": {
+          "description": "Die einzelnen Nachrichten der Panels behalten (Standard: nein)"
+        }
+      }
+    },
+    "multi-edit": {
+      "description": "Ändert ein Multi-Panel und seine Nachricht, eine gelöschte wird neu gesendet",
+      "options": {
+        "multi_panel": {
+          "description": "Nummer des Multi-Panels aus /ticket-panel list"
+        },
+        "title": {
+          "description": "Neuer Titel"
+        },
+        "dropdown": {
+          "description": "Auswahlmenü statt Buttons (Standard: Buttons)"
+        },
+        "keep_messages": {
+          "description": "Die einzelnen Nachrichten der Panels behalten (Standard: nein)"
+        }
+      }
+    },
+    "multi-delete": {
+      "description": "Löscht ein Multi-Panel und seine Nachricht, aber nicht die Panels",
+      "options": {
+        "multi_panel": {
+          "description": "Nummer des Multi-Panels aus /ticket-panel list"
+        }
+      }
+    }
+  },
+  "ticket-settings": {
+    "description": "Weitere Einstellungen der Ticket-Panels",
+    "general": {
+      "description": "Zeigt oder ändert Button, Anzahl, automatisches Schließen und Bewertung",
+      "options": {
+        "panel": {
+          "description": "Nummer des Panels aus /ticket-panel list"
+        },
+        "color": {
+          "description": "Farbe des Buttons",
+          "choices": {
+            "blue": {
+              "name": "Blau"
+            },
+            "grey": {
+              "name": "Grau"
+            },
+            "green": {
+              "name": "Grün"
+            },
+            "red": {
+              "name": "Rot"
+            }
+          }
+        },
+        "emoji": {
+          "description": "Emoji des Buttons, - entfernt es"
+        },
+        "max_tickets": {
+          "description": "Wie viele offene Tickets jede Person haben darf"
+        },
+        "close_on_leave": {
+          "description": "Tickets schließen, wenn die Person den Server verlässt"
+        },
+        "close_after_days": {
+          "description": "Tage ohne Antwort ans Team bis zur Warnung, einen Tag später wird geschlossen; 0 = nie"
+        },
+        "rating": {
+          "description": "Nach dem Schließen per DM um eine Bewertung bitten"
+        }
+      }
+    },
+    "access": {
+      "description": "Legt fest, welche Rollen Tickets öffnen dürfen",
+      "options": {
+        "panel": {
+          "description": "Nummer des Panels aus /ticket-panel list"
+        }
+      }
+    },
+    "hours": {
+      "description": "Legt fest, wann das Team da ist",
+      "options": {
+        "panel": {
+          "description": "Nummer des Panels aus /ticket-panel list"
+        },
+        "block_tickets": {
+          "description": "Außerhalb dieser Zeiten keine Tickets statt nur eines Hinweises"
+        },
+        "timezone": {
+          "description": "Zum Beispiel Europe/Berlin (Standard)"
+        }
+      }
+    }
+  },
+  "wordfilter": {
+    "description": "Verwaltet gesperrte Wörter",
+    "add": {
+      "description": "Sperrt ein Wort oder ein Regex-Muster",
+      "options": {
+        "entry": {
+          "description": "Ganzes Wort; *wort* sperrt es auch innerhalb anderer Wörter"
+        },
+        "regex": {
+          "description": "Ob das ein Regex-Muster ist (Rust-Syntax)"
+        }
+      }
+    },
+    "remove": {
+      "description": "Erlaubt ein Wort oder ein Regex-Muster wieder",
+      "options": {
+        "entry": {
+          "description": "Genau wie in der Liste"
+        },
+        "regex": {
+          "description": "Ob das ein Regex-Muster ist"
+        }
+      }
+    },
+    "list": {
+      "description": "Zeigt alle gesperrten Wörter, Muster und Ausnahmen"
+    },
+    "setup": {
+      "description": "Legt Meldungen, Timeout und Ausnahmen fest"
+    }
+  },
+  "ticket": {
+    "description": "Verwaltet das aktuelle Ticket",
+    "add": {
+      "description": "Fügt eine Person zu diesem Ticket hinzu (nur Team)",
+      "options": {
+        "user": {
+          "description": "Wer hinzugefügt wird"
+        }
+      }
+    },
+    "remove": {
+      "description": "Entfernt eine Person aus diesem Ticket (nur Team)",
+      "options": {
+        "user": {
+          "description": "Wer entfernt wird"
+        }
+      }
+    },
+    "release": {
+      "description": "Gibt dieses Ticket wieder für das ganze Team frei (nur Team)"
+    },
+    "reopen": {
+      "description": "Öffnet ein geschlossenes Ticket wieder (nur Team)",
+      "options": {
+        "id": {
+          "description": "Nummer des Tickets"
+        }
+      }
+    }
+  },
+  "create_ticket": {
+    "name": "Ticket erstellen"
   }
 }

@@ -1,14 +1,88 @@
 {
+  "gdpr": {
+    "delete-my-data": {
+      "description": "Requests the deletion of your data"
+    },
+    "list": {
+      "description": "Lists open deletion requests (administrators only)"
+    },
+    "approve": {
+      "description": "Approves a deletion request and deletes the data for good (administrators only)",
+      "options": {
+        "request_id": {
+          "description": "Number of the request from /gdpr list"
+        }
+      }
+    },
+    "reject": {
+      "description": "Rejects a deletion request (administrators only)",
+      "options": {
+        "request_id": {
+          "description": "Number of the request from /gdpr list"
+        }
+      }
+    },
+    "status": {
+      "description": "Shows the state of your deletion request"
+    }
+  },
+  "catch-zone": {
+    "create": {
+      "description": "Sets up a channel as a catch zone"
+    },
+    "disable": {
+      "description": "Turns a catch zone off, its settings stay"
+    },
+    "delete": {
+      "description": "Deletes a catch zone and its settings"
+    },
+    "list": {
+      "description": "Lists all catch zones"
+    },
+    "edit": {
+      "description": "Changes a catch zone and its message"
+    }
+  },
+  "logging": {
+    "set-channel": {
+      "description": "Sets the log channel for one kind of notifications"
+    },
+    "remove": {
+      "description": "Stops the log for one kind of notifications"
+    }
+  },
+  "moderation-log": {
+    "list": {
+      "description": "Lists the latest moderation actions",
+      "options": {
+        "limit": {
+          "description": "How many entries are shown at most"
+        },
+        "filter": {
+          "description": "all also shows entries which were taken back"
+        }
+      }
+    }
+  },
   "reactionrole": {
-    "description": "Manages reaction roles for messages"
-  },
-  "reactionrole.create": {
-    "description": "Creates a reaction role for a message"
-  },
-  "reactionrole.delete": {
-    "description": "Deletes a reaction role from a message"
-  },
-  "reactionrole.list": {
-    "description": "Lists all reaction roles of the server"
+    "create": {
+      "description": "Creates a message with buttons for roles"
+    },
+    "edit": {
+      "description": "Changes a reaction role",
+      "options": {
+        "message": {
+          "description": "Link or ID of one of its messages"
+        }
+      }
+    },
+    "list": {
+      "description": "Lists all reaction roles of the server",
+      "options": {
+        "message": {
+          "description": "Only the one with this message (link or ID)"
+        }
+      }
+    }
   }
 }

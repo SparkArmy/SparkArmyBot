@@ -100,7 +100,7 @@ class TicketCommand(
         if (guildEntity?.guildFeatures?.contains(GuildFeature.MOD_TICKET) != true) return
 
         // Added: in the context menu of messages. Admins can restrict it in the server settings.
-        manager.messageCommand("Ticket erstellen", ::openFromMessage) {
+        manager.messageCommand("Create ticket", ::openFromMessage) {
             customOption("localizationContext")
         }
 

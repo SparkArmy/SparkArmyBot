@@ -49,7 +49,9 @@ object Main {
 //                        @OptIn(DevConfig::class)
 //                        checkOnline = Environment.isDev
                     }
-                    addLocalizations("Commands", DiscordLocale.GERMAN, DiscordLocale.ENGLISH_US)
+                    // Changed: German only. The texts in the code are English, so everybody else sees those.
+                    // Commands.json has the English ones of commands without a description in the code.
+                    addLocalizations("Commands", DiscordLocale.GERMAN)
 
                     // Guilds in which `@Test` commands will be inserted
                     testGuildIds += 890674837461278730

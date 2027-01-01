@@ -386,6 +386,13 @@
     "public_alerts": "⚠️ Everyone can see the channel for reports. It also shows the text of the blocked messages."
   },
   "bot_status": {
+    "type_unknown": "Unknown",
+    "type_playing": "Playing",
+    "type_streaming": "Streaming",
+    "type_listening": "Listening to",
+    "type_watching": "Watching",
+    "type_custom": "Custom text",
+    "type_competing": "Competing in",
     "permission_denied": "Only administrators of the developer server may use this command.",
     "added": "✅ Added: {entry}",
     "removed": "✅ Removed: {entry}",

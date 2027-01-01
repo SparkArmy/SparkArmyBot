@@ -75,7 +75,7 @@ class BotStatusCommand(
         if (problem != null) localizationContext.localizeUser(problem.key)
         else {
             val id = activityManager.add(event.jda, type, text, url)
-            localizationContext.localizeUser("bot_status.added", "entry" to describe(Entry(id, type, text.trim(), url)))
+            localizationContext.localizeUser("bot_status.added", "entry" to describe(localizationContext, Entry(id, type, text.trim(), url)))
         }
     }
 
@@ -83,7 +83,7 @@ class BotStatusCommand(
         event: GuildSlashEvent,
         @LocalizationBundle("EventMessages") localizationContext: AppLocalizationContext
     ) = answer(event, localizationContext) {
-        activityManager.entries().joinToString("\n") { describe(it) }
+        activityManager.entries().joinToString("\n") { describe(localizationContext, it) }
             .ifEmpty { localizationContext.localizeUser("bot_status.list_empty") }
     }
 
@@ -104,10 +104,10 @@ class BotStatusCommand(
     }
 
     private fun result(ctx: AppLocalizationContext, key: String, entry: Entry?) =
-        if (entry == null) ctx.localizeUser("bot_status.not_found") else ctx.localizeUser(key, "entry" to describe(entry))
+        if (entry == null) ctx.localizeUser("bot_status.not_found") else ctx.localizeUser(key, "entry" to describe(ctx, entry))
 
-    private fun describe(entry: Entry) =
-        "`${entry.id}` **${entry.activity.displayName}:** ${MarkdownSanitizer.escape(entry.text)}" +
+    private fun describe(ctx: AppLocalizationContext, entry: Entry) =
+        "`${entry.id}` **${ctx.localizeUser("bot_status.type_${entry.activity.name.lowercase()}")}:** ${MarkdownSanitizer.escape(entry.text)}" +
             entry.url?.let { " · <$it>" }.orEmpty()
 
     /** [action] returns the text of the answer. */

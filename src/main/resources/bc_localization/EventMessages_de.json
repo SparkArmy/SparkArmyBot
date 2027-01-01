@@ -386,6 +386,13 @@
     "public_alerts": "⚠️ Den Kanal für Meldungen können alle sehen. Dort steht auch der Text der blockierten Nachrichten."
   },
   "bot_status": {
+    "type_unknown": "Unbekannt",
+    "type_playing": "Spielt",
+    "type_streaming": "Streamt",
+    "type_listening": "Hört",
+    "type_watching": "Schaut",
+    "type_custom": "Eigener Text",
+    "type_competing": "Tritt an in",
     "permission_denied": "Diesen Befehl dürfen nur Administratoren des Entwickler-Servers verwenden.",
     "added": "✅ Hinzugefügt: {entry}",
     "removed": "✅ Entfernt: {entry}",

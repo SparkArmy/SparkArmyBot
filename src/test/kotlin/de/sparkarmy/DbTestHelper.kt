@@ -291,6 +291,15 @@ fun testDb(): DBContext {
                     hpc_updated_at BIGINT NOT NULL
                 )
             """.trimIndent())
+            // Added: status entries of the bot as in V0.1.0.0 and V0.1.1.0.
+            stmt.execute("""
+                CREATE TABLE IF NOT EXISTS table_bot_status (
+                    pk_bts_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                    bts_status VARCHAR(128) NOT NULL,
+                    bts_activity BIGINT NOT NULL DEFAULT 0,
+                    bts_url VARCHAR(10000)
+                )
+            """.trimIndent())
             stmt.execute("""
                 CREATE TABLE IF NOT EXISTS table_member (
                     pk_fk_mbr_user_id BIGINT NOT NULL,

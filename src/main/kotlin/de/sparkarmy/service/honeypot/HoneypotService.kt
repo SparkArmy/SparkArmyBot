@@ -7,12 +7,20 @@ import de.sparkarmy.database.table.Guilds
 import de.sparkarmy.database.table.HoneypotConfigs
 import de.sparkarmy.model.GuildFeature
 import de.sparkarmy.model.honeypot.HoneypotAction
+import dev.freya02.botcommands.jda.ktx.messages.MessageCreate
 import io.github.freya022.botcommands.api.core.service.annotations.BService
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import net.dv8tion.jda.api.components.mediagallery.MediaGallery
+import net.dv8tion.jda.api.components.mediagallery.MediaGalleryItem
+import net.dv8tion.jda.api.utils.messages.MessageCreateData
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.inList
+import org.jetbrains.exposed.v1.core.plus
+import org.jetbrains.exposed.v1.jdbc.update
+import java.awt.Color
+import java.net.URI
 import java.time.Instant
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.time.Duration.Companion.seconds
@@ -42,7 +50,13 @@ class HoneypotService(private val dbContext: DBContext) {
         // Added: carries the enabled state so callers no longer need the entity.
         val enabled: Boolean = true,
         // Added: members with one of these roles may write in the channel without being punished.
-        val exemptRoleIds: Set<Long> = emptySet()
+        val exemptRoleIds: Set<Long> = emptySet(),
+        // Added: DM to punished members. The invite is only used if they were removed from the server.
+        val notifyUser: Boolean = true,
+        val inviteLink: String? = null,
+        // Added: maintained by recordHit and setMessageId, saving a configuration does not change them.
+        val hits: Long = 0,
+        val messageId: Long? = null
     )
 
     /** Reasons why a configuration must not be saved; [key] is the localization key of the message. */
@@ -54,6 +68,9 @@ class HoneypotService(private val dbContext: DBContext) {
         TIMEOUT_OUT_OF_RANGE("honeypot.timeout_too_long"),
         TIMEOUT_NOT_ALLOWED("honeypot.timeout_only_for_timeout"),
         MESSAGE_TOO_LONG("honeypot.message_too_long"),
+        // Added: Discord refuses the whole message if the address of the image is not valid.
+        IMAGE_INVALID("honeypot.image_invalid"),
+        INVITE_INVALID("honeypot.invite_invalid"),
         REASON_TOO_LONG("honeypot.reason_too_long")
     }
 
@@ -126,7 +143,11 @@ class HoneypotService(private val dbContext: DBContext) {
         reason = reason,
         enabled = enabled,
         // Added: the column stores the ids comma-separated.
-        exemptRoleIds = exemptRoleIds.orEmpty().split(',').mapNotNullTo(linkedSetOf()) { it.toLongOrNull() }
+        exemptRoleIds = exemptRoleIds.orEmpty().split(',').mapNotNullTo(linkedSetOf()) { it.toLongOrNull() },
+        notifyUser = notifyUser,
+        inviteLink = inviteLink,
+        hits = hits,
+        messageId = messageId
     )
 
     private fun HoneypotConfigEntity.apply(dto: ConfigDto) {
@@ -138,6 +159,8 @@ class HoneypotService(private val dbContext: DBContext) {
         reason = dto.reason
         // Added: an empty selection is stored as null.
         exemptRoleIds = dto.exemptRoleIds.takeIf { it.isNotEmpty() }?.joinToString(",")
+        notifyUser = dto.notifyUser
+        inviteLink = dto.inviteLink
         // Added: updatedAt is mandatory and was never set.
         updatedAt = Instant.now().toEpochMilli()
     }
@@ -226,6 +249,20 @@ class HoneypotService(private val dbContext: DBContext) {
         return deleted
     }
 
+    /** Added: counts a hit. Done by the database, several ones may arrive at once during a raid. */
+    suspend fun recordHit(guildId: Long, channelId: Long) {
+        dbContext.doTransaction {
+            HoneypotConfigs.update({ (HoneypotConfigs.guildId eq guildId) and (HoneypotConfigs.channelId eq channelId) }) {
+                it[hits] = hits + 1L
+            }
+        }
+    }
+
+    /** Added: remembers which message the bot posted into the honeypot channel. */
+    suspend fun setMessageId(guildId: Long, channelId: Long, messageId: Long?) {
+        dbContext.doTransaction { findRow(guildId, channelId)?.messageId = messageId }
+    }
+
     /** Returns all honeypot configs for a guild. */
     suspend fun listByGuild(guildId: Long): List<ConfigDto> = dbContext.doTransaction {
         // Changed: returns detached DTOs instead of entities.
@@ -248,9 +285,33 @@ class HoneypotService(private val dbContext: DBContext) {
         /** Actions which assign the configured role. */
         val ROLE_ACTIONS = setOf(HoneypotAction.ROLE_ASSIGN, HoneypotAction.SPY_ROLE, HoneypotAction.UNDERCOVER_ROLE)
 
-        /** The message posted into the honeypot channel: the content followed by the optional image URL. */
-        fun messageText(content: String, imageUrl: String?): String =
-            if (imageUrl.isNullOrBlank()) content else "$content\n$imageUrl"
+        /** Size of the hpc_image_url column. */
+        private const val MAX_IMAGE_URL_LENGTH = 2048
+
+        /**
+         * The message posted into the honeypot channel.
+         * Changed: a Components v2 container with the image below the text, it was plain text with a link.
+         */
+        fun message(content: String, imageUrl: String?, hits: Long): MessageCreateData = MessageCreate(useComponentsV2 = true) {
+            container {
+                accentColor = Color(0xE7, 0x4C, 0x3C)
+                text(content)
+                if (!imageUrl.isNullOrBlank()) components += MediaGallery.of(MediaGalleryItem.fromUrl(imageUrl))
+                // Added: the counter.
+                separator()
+                text("-# Bisher erwischt: **$hits**")
+            }
+        }
+
+        /** Added: invites of Discord only, the DM must not lead anywhere else. */
+        private val INVITE = Regex("https://(www\\.)?(discord\\.gg|discord\\.com/invite)/[A-Za-z0-9-]{2,50}")
+
+        /** Added: Discord shows invites without https://, but buttons need it. */
+        fun normalizeInvite(text: String?): String? = text?.trim()?.takeIf { it.isNotEmpty() }
+            ?.let { if ("://" in it) it else "https://$it" }
+
+        private fun isImageUrl(url: String): Boolean = url.length <= MAX_IMAGE_URL_LENGTH &&
+            runCatching { URI(url) }.getOrNull()?.let { it.scheme?.lowercase() in setOf("http", "https") && it.host != null } == true
 
         /** Checks the options which are already known before the modal is opened. */
         fun validateOptions(action: HoneypotAction, roleId: Long?, timeoutMinutes: Long?): ValidationError? = when {
@@ -267,7 +328,10 @@ class HoneypotService(private val dbContext: DBContext) {
         /** Checks a complete configuration before it is saved. */
         fun validate(dto: ConfigDto): ValidationError? =
             validateOptions(dto.action, dto.roleId, dto.timeoutMinutes) ?: when {
-                messageText(dto.content, dto.imageUrl).length > MAX_MESSAGE_LENGTH -> ValidationError.MESSAGE_TOO_LONG
+                // Changed: the address of the image is no part of the text any more.
+                dto.content.length > MAX_MESSAGE_LENGTH -> ValidationError.MESSAGE_TOO_LONG
+                !dto.imageUrl.isNullOrBlank() && !isImageUrl(dto.imageUrl) -> ValidationError.IMAGE_INVALID
+                dto.inviteLink != null && !INVITE.matches(dto.inviteLink) -> ValidationError.INVITE_INVALID
                 (dto.reason?.length ?: 0) > MAX_REASON_LENGTH -> ValidationError.REASON_TOO_LONG
                 else -> null
             }

@@ -7,6 +7,9 @@ import de.sparkarmy.model.GuildFeature
 import de.sparkarmy.model.honeypot.HoneypotAction
 import de.sparkarmy.service.honeypot.HoneypotService.ValidationError
 import de.sparkarmy.testDb
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -159,7 +162,61 @@ class HoneypotServiceTest {
         check(null, timeout.copy(timeoutMinutes = 40320))
         check(ValidationError.TIMEOUT_NOT_ALLOWED, dto().copy(timeoutMinutes = 5))
         check(null, dto().copy(content = "a".repeat(2000)))
-        check(ValidationError.MESSAGE_TOO_LONG, dto().copy(content = "a".repeat(1999), imageUrl = "u"))
+        // Changed: the image does not count as text, but needs a valid address.
+        check(null, dto().copy(content = "a".repeat(2000), imageUrl = "https://example.org/a.png"))
+        check(ValidationError.MESSAGE_TOO_LONG, dto().copy(content = "a".repeat(2001)))
+        listOf("u", "example.org/a.png", "ftp://example.org/a.png", "https://", "https://a b.de/c.png").forEach {
+            check(ValidationError.IMAGE_INVALID, dto().copy(imageUrl = it))
+        }
         check(ValidationError.REASON_TOO_LONG, dto().copy(reason = "a".repeat(513)))
+    }
+
+    /** Added: the message in the channel uses Components v2. */
+    @Test
+    fun `the message is a container with the text and the optional image`() {
+        fun parts(imageUrl: String?) = HoneypotService.message("**Stop**", imageUrl, 12).let {
+            assertTrue(it.isUsingComponentsV2)
+            it.components.single().asContainer().components
+        }
+
+        // Changed: the counter and its separator follow.
+        val withoutImage = parts(null)
+        assertEquals("**Stop**", withoutImage.first().asTextDisplay().content)
+        assertTrue("12" in withoutImage.last().asTextDisplay().content)
+        assertEquals(3, parts(" ").size)
+        val (text, image) = parts("https://example.org/a.png")
+        assertEquals("**Stop**", text.asTextDisplay().content)
+        assertEquals("https://example.org/a.png", image.asMediaGallery().items.single().url)
+    }
+
+    /** Added: counter, message and DM. */
+    @Test
+    fun `hits are counted per honeypot and survive changes of the configuration`() = runBlocking<Unit> {
+        val service = HoneypotService(testDb())
+        service.upsertConfig(dto())
+        service.upsertConfig(dto(channelId = 11L))
+
+        List(20) { async(Dispatchers.Default) { service.recordHit(1L, 10L) } }.awaitAll()
+        service.recordHit(2L, 10L)
+        service.setMessageId(1L, 10L, 99L)
+        service.updateConfig(dto().copy(notifyUser = false, inviteLink = "https://discord.gg/abc"))
+        service.upsertConfig(dto().copy(content = "new", notifyUser = false))
+
+        assertEquals(
+            dto().copy(content = "new", notifyUser = false, hits = 20, messageId = 99L), service.getConfig(1L, 10L)
+        )
+        assertEquals(0, service.getConfig(1L, 11L)?.hits)
+    }
+
+    @Test
+    fun `only invites of Discord are accepted`() {
+        fun check(invite: String?) =
+            HoneypotService.validate(dto().copy(inviteLink = HoneypotService.normalizeInvite(invite)))
+
+        listOf(null, " ", "discord.gg/abc", "https://discord.gg/abc", "https://discord.com/invite/a-b").forEach {
+            assertNull(check(it), it)
+        }
+        listOf("abc", "https://example.org/abc", "https://discord.gg.example.org/abc", "https://discord.gg/", "http://discord.gg/abc")
+            .forEach { assertEquals(ValidationError.INVITE_INVALID, check(it), it) }
     }
 }

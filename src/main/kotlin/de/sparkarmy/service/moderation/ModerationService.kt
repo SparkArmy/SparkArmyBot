@@ -21,7 +21,9 @@ class ModerationService(private val dbContext: DBContext) {
         val actionType: ModerationAction,
         val roleId: Long?,
         val reason: String?,
-        val durationMinutes: Long?
+        val durationMinutes: Long?,
+        // Added: where it happened, shown when the action is taken back.
+        val channelId: Long? = null
     )
 
     suspend fun logAction(entry: LogEntry) = dbContext.doTransaction {
@@ -34,6 +36,7 @@ class ModerationService(private val dbContext: DBContext) {
             this.roleId = entry.roleId
             this.reason = entry.reason
             this.durationMinutes = entry.durationMinutes
+            this.channelId = entry.channelId
             this.executedAt = Instant.now().toEpochMilli()
         }
     }

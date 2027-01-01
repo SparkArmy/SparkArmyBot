@@ -1,29 +1,40 @@
 package de.sparkarmy.jda.listener
 
 import de.sparkarmy.database.entity.Guild
+import de.sparkarmy.jda.interaction.HoneypotUnbanButton
 import de.sparkarmy.model.GuildFeature
 import de.sparkarmy.model.LogChannelType
 import de.sparkarmy.model.honeypot.HoneypotAction
+import de.sparkarmy.model.honeypot.ModerationAction
+import de.sparkarmy.service.honeypot.HoneypotMessages
 import de.sparkarmy.service.honeypot.HoneypotService
 import de.sparkarmy.service.logging.LogMessageSender
 import de.sparkarmy.service.logging.LoggingService
 import de.sparkarmy.service.moderation.ModerationService
 import de.sparkarmy.service.persistence.PersistenceService
 import de.sparkarmy.testDb
+import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import io.mockk.verifyOrder
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import net.dv8tion.jda.api.Permission
 import net.dv8tion.jda.api.entities.Member
 import net.dv8tion.jda.api.entities.Message
 import net.dv8tion.jda.api.entities.Role
 import net.dv8tion.jda.api.entities.UserSnowflake
+import net.dv8tion.jda.api.entities.channel.concrete.PrivateChannel
 import net.dv8tion.jda.api.entities.channel.concrete.TextChannel
 import net.dv8tion.jda.api.entities.channel.middleman.GuildChannel
 import net.dv8tion.jda.api.entities.channel.middleman.GuildMessageChannel
 import net.dv8tion.jda.api.events.message.MessageReceivedEvent
 import net.dv8tion.jda.api.requests.restaction.AuditableRestAction
+import net.dv8tion.jda.api.requests.restaction.CacheRestAction
 import net.dv8tion.jda.api.requests.restaction.MessageCreateAction
 import net.dv8tion.jda.api.utils.messages.MessageCreateData
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -44,14 +55,22 @@ class HoneypotListenerTest {
     private val service = HoneypotService(db)
     private val moderation = ModerationService(db)
     private val logging = LoggingService(db)
+    // Added: announcements have to arrive even if the button cannot be created.
+    private val unbanButton = mockk<HoneypotUnbanButton> {
+        coEvery { create(any()) } throws IllegalStateException("no button")
+    }
     private val listener =
-        HoneypotListener(service, moderation, PersistenceService(db), logging, LogMessageSender())
+        HoneypotListener(
+            service, moderation, PersistenceService(db), logging, LogMessageSender(), HoneypotMessages(service), unbanButton
+        )
 
     /** Guild 1 with the honeypot feature and a honeypot in channel 10. */
     private suspend fun honeypot(
         action: HoneypotAction = HoneypotAction.BAN,
         timeout: Long? = null,
-        exemptRoles: Set<Long> = emptySet()
+        exemptRoles: Set<Long> = emptySet(),
+        notify: Boolean = false,
+        invite: String? = null
     ) {
         db.doTransaction {
             Guild.new(1L) {
@@ -61,7 +80,8 @@ class HoneypotListenerTest {
             }
         }
         service.upsertConfig(
-            HoneypotService.ConfigDto(1L, 10L, "content", null, action, null, timeout, "reason", exemptRoleIds = exemptRoles)
+            HoneypotService.ConfigDto(1L, 10L, "content", null, action, null, timeout, "reason", exemptRoleIds = exemptRoles,
+                notifyUser = notify, inviteLink = invite)
         )
     }
 
@@ -270,5 +290,148 @@ class HoneypotListenerTest {
         listener.onMessageCreate(failing)
         verify(timeout = 5000, exactly = 1) { broken.sendMessage(any<MessageCreateData>()) }
         verify(timeout = 5000, exactly = 1) { system.sendMessage(any<MessageCreateData>()) }
+    }
+
+    // Added: softban, DM, counter and the button for bans.
+
+    private suspend fun actions() = moderation.listLogs(1L, 50, includeReverted = true)
+        .map { moderation.ordinalToAction(it.logActionType) }
+
+    /** The DM of the member; [sent] collects the messages, [delete] is used if a DM is taken back. */
+    private fun MessageReceivedEvent.acceptDms(
+        sent: MutableList<MessageCreateData>, works: Boolean = true, delete: AuditableRestAction<Void> = done()
+    ) {
+        val message = mockk<Message> { every { delete() } returns delete }
+        val create = mockk<MessageCreateAction> {
+            every { submit(true) } returns
+                if (works) CompletableFuture.completedFuture(message)
+                else CompletableFuture.failedFuture(IllegalStateException("DMs are closed"))
+        }
+        val channel = mockk<PrivateChannel> { every { sendMessage(capture(sent)) } returns create }
+        val open = mockk<CacheRestAction<PrivateChannel>> {
+            every { submit(true) } returns CompletableFuture.completedFuture(channel)
+        }
+        every { author.openPrivateChannel() } returns open
+        every { guild.name } returns "Testserver"
+    }
+
+    @Test
+    fun `a softban bans, unbans and is logged as such`() = runBlocking<Unit> {
+        val ban = done()
+        val unban = done()
+        honeypot(HoneypotAction.SOFTBAN)
+        val event = event(ban)
+        every { event.guild.unban(any<UserSnowflake>()) } returns unban
+
+        listener.onMessageCreate(event)
+
+        verifyOrder {
+            ban.submit(true)
+            unban.submit(true)
+        }
+        assertEquals(listOf(ModerationAction.SOFTBAN), actions())
+        coVerify(exactly = 0) { unbanButton.create(any()) }
+    }
+
+    @Test
+    fun `a softban which cannot be lifted is logged as a ban with the button`() = runBlocking<Unit> {
+        val unban = banAction(CompletableFuture.failedFuture(IllegalStateException("unavailable")))
+        val system = textChannel(11L)
+        honeypot(HoneypotAction.SOFTBAN)
+        val event = event(done(), system = system)
+        every { event.guild.unban(any<UserSnowflake>()) } returns unban
+
+        listener.onMessageCreate(event)
+
+        verify(exactly = 2) { unban.submit(true) }
+        assertEquals(listOf(ModerationAction.BAN), actions())
+        val id = moderation.listLogs(1L, 1, includeReverted = true).single().id.value
+        coVerify(exactly = 1) { unbanButton.create(id) }
+        // Also without the button.
+        verify(timeout = 5000, exactly = 1) { system.sendMessage(any<MessageCreateData>()) }
+    }
+
+    @Test
+    fun `the DM goes out before the action and only offers the invite if it is useful`() = runBlocking<Unit> {
+        val invite = "https://discord.gg/abc"
+        val kick = done()
+        val sent = mutableListOf<MessageCreateData>()
+        honeypot(HoneypotAction.KICK, notify = true, invite = invite)
+        val event = event(done())
+        event.acceptDms(sent)
+        every { event.guild.kick(any<UserSnowflake>()) } returns kick
+
+        listener.onMessageCreate(event)
+
+        verifyOrder {
+            event.author.openPrivateChannel()
+            kick.submit(true)
+        }
+        val text = sent.single().toData().toString()
+        assertTrue("Testserver" in text && "reason" in text && invite in text)
+
+        service.upsertConfig(service.getConfig(1L, 10L)!!.copy(action = HoneypotAction.BAN))
+        listener.onMessageCreate(event)
+        assertFalse(invite in sent.last().toData().toString())
+        assertEquals(2, sent.size)
+    }
+
+    @Test
+    fun `closed DMs do not prevent the action, a failed action takes the DM back`() = runBlocking<Unit> {
+        val ban = done()
+        honeypot(notify = true)
+        val closed = event(ban)
+        closed.acceptDms(mutableListOf(), works = false)
+        listener.onMessageCreate(closed)
+        verify(exactly = 1) { ban.submit(true) }
+        assertEquals(1, logged())
+
+        val delete = done()
+        val failing = event(banAction(CompletableFuture.failedFuture(IllegalStateException("missing permission"))))
+        failing.acceptDms(mutableListOf(), delete = delete)
+        listener.onMessageCreate(failing)
+        verify(exactly = 1) { delete.submit(true) }
+        assertEquals(1, logged())
+        // Only what worked is counted.
+        assertEquals(1, service.getConfig(1L, 10L)?.hits)
+    }
+
+    @Test
+    fun `secret roles and log only are not revealed by a DM`() = runBlocking<Unit> {
+        val sent = mutableListOf<MessageCreateData>()
+        honeypot(HoneypotAction.LOG_ONLY, notify = true)
+        val event = event(done())
+        event.acceptDms(sent)
+        listener.onMessageCreate(event)
+
+        val role = mockk<Role>()
+        every { event.guild.getRoleById(5L) } returns role
+        every { event.guild.addRoleToMember(any(), role) } returns done()
+        service.upsertConfig(service.getConfig(1L, 10L)!!.copy(action = HoneypotAction.SPY_ROLE, roleId = 5L))
+        listener.onMessageCreate(event)
+
+        assertEquals(2, logged())
+        assertEquals(emptyList<MessageCreateData>(), sent)
+    }
+
+    @Test
+    fun `several messages at once are all deleted but punished once`() = runBlocking<Unit> {
+        val pending = CompletableFuture<Void>()
+        val ban = banAction(pending)
+        val delete = done()
+        honeypot()
+        val event = event(ban, delete = delete)
+
+        val all = List(3) { async(Dispatchers.Default) { listener.onMessageCreate(event) } }
+        // The ban is not done before all messages arrived.
+        verify(timeout = 5000, exactly = 3) { delete.submit(true) }
+        verify(timeout = 5000) { ban.submit(true) }
+        while (all.count { it.isCompleted } < 2) kotlinx.coroutines.delay(10)
+        pending.complete(null)
+        all.awaitAll()
+
+        verify(exactly = 1) { ban.submit(true) }
+        assertEquals(1, logged())
+        assertEquals(1, service.getConfig(1L, 10L)?.hits)
     }
 }

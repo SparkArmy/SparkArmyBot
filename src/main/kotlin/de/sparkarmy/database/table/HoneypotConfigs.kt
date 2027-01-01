@@ -29,6 +29,11 @@ object HoneypotConfigs : IdTable<Long>("table_honeypot_config") {
     val reason        = varchar("hpc_reason", 512).nullable()
     // Added: comma-separated ids of the roles allowed to write in the channel (V0.3.4.0).
     val exemptRoleIds = text("hpc_exempt_role_ids").nullable()
+    // Added: counter and DM, see V0.11.2.0.
+    val hits          = long("hpc_hits").default(0)
+    val messageId     = long("hpc_message_id").nullable()
+    val notifyUser    = bool("hpc_notify_user").default(true)
+    val inviteLink    = varchar("hpc_invite_link", 100).nullable()
     val createdAt     = long("hpc_created_at")
     val updatedAt     = long("hpc_updated_at")
 }

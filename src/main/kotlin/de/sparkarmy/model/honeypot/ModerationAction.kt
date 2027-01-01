@@ -25,7 +25,9 @@ enum class ModerationAction(val dbValue: Int) {
     MUTE(11),
     TEMPBAN(12),
     // Added: a timeout was removed by hand.
-    TIMEOUT_REMOVE(13);
+    TIMEOUT_REMOVE(13),
+    // Added: banned and unbanned right away, so like a kick nothing stays in force.
+    SOFTBAN(14);
 
     /** Added: name in command options, e.g. "Role add". */
     val choiceName: String get() = name.lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() }

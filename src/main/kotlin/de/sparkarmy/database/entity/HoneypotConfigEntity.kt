@@ -20,6 +20,11 @@ class HoneypotConfigEntity(id: EntityID<Long>) : LongEntity(id) {
     var reason by HoneypotConfigs.reason
     // Added: comma-separated role ids, converted to a set by HoneypotService.
     var exemptRoleIds by HoneypotConfigs.exemptRoleIds
+    // Added: counter and DM.
+    var hits by HoneypotConfigs.hits
+    var messageId by HoneypotConfigs.messageId
+    var notifyUser by HoneypotConfigs.notifyUser
+    var inviteLink by HoneypotConfigs.inviteLink
     var createdAt by HoneypotConfigs.createdAt
     var updatedAt by HoneypotConfigs.updatedAt
 }

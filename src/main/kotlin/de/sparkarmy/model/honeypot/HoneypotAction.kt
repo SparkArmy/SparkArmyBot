@@ -30,5 +30,7 @@ enum class HoneypotAction(val dbValue: Int) {
     /** Assign an undercover role to the user */
     UNDERCOVER_ROLE(6),
     /** Only log the interaction without taking any action */
-    LOG_ONLY(7);
+    LOG_ONLY(7),
+    /** Added: ban the user to delete their recent messages everywhere, and unban them right away */
+    SOFTBAN(8);
 }

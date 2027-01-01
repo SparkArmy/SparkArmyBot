@@ -3,6 +3,7 @@ package de.sparkarmy.jda.interaction.slash.admin
 import de.sparkarmy.database.entity.Guild
 import de.sparkarmy.database.table.Guilds
 import de.sparkarmy.jda.interaction.replyLines
+import de.sparkarmy.service.honeypot.HoneypotMessages
 import de.sparkarmy.service.honeypot.HoneypotService
 import de.sparkarmy.service.persistence.PersistenceService
 import de.sparkarmy.model.GuildFeature
@@ -30,7 +31,6 @@ import kotlinx.coroutines.CancellationException
 import net.dv8tion.jda.api.Permission
 import net.dv8tion.jda.api.components.selections.EntitySelectMenu
 import net.dv8tion.jda.api.components.textinput.TextInputStyle
-import net.dv8tion.jda.api.entities.Message
 import net.dv8tion.jda.api.entities.Role
 import net.dv8tion.jda.api.entities.channel.middleman.GuildMessageChannel
 import org.jetbrains.exposed.v1.core.eq
@@ -50,6 +50,8 @@ private val logger = KotlinLogging.logger {}
 @BService
 class HoneypotCommand(
     private val service: HoneypotService,
+    // Added: posts and changes the message in the channel.
+    private val messages: HoneypotMessages,
     private val persistenceService: PersistenceService,
     private val modals: Modals
 ) : GuildApplicationCommandProvider {
@@ -60,6 +62,8 @@ class HoneypotCommand(
         val action: HoneypotAction,
         val roleId: Long?,
         val timeoutMinutes: Long?,
+        // Added: whether punished members get a DM.
+        val notifyUser: Boolean,
         val isEdit: Boolean
     )
 
@@ -111,6 +115,8 @@ class HoneypotCommand(
             description = "Timeout in minutes (TIMEOUT only)"
             valueRange(1L..HoneypotService.MAX_TIMEOUT_MINUTES)
         }
+        // Added: on by default, editing keeps the setting if it is left out.
+        option("dm") { description = "Tell members by DM why they were banned, kicked or timed out (default: yes)" }
         customOption("localizationContext")
     }
 
@@ -158,6 +164,12 @@ class HoneypotCommand(
                     )
                     .build()
             )
+            // Added: for the DM, the fifth and last field Discord allows.
+            label(localizationContext.localizeUser("honeypot.label_invite")) {
+                child = TextInput("invite", TextInputStyle.SHORT, isRequired = false, placeholder = "https://discord.gg/...") {
+                    current?.inviteLink?.let { value = it }
+                }
+            }
             bindTo("Honeypot: config", pending)
         }
     }
@@ -168,12 +180,13 @@ class HoneypotCommand(
         action: HoneypotAction,
         role: Role? = null,
         timeout: Long? = null,
+        dm: Boolean? = null,
         @LocalizationBundle("EventMessages") localizationContext: AppLocalizationContext
-    ) = openModal(event, localizationContext, channel, action, role, timeout, isEdit = false)
+    ) = openModal(event, localizationContext, channel, action, role, timeout, dm, isEdit = false)
 
     /**
      * Opens the configuration modal for the honeypot of an existing channel.
-     * The stored configuration stays bound to that channel and no message is posted again.
+     * The stored configuration stays bound to that channel. Changed: the posted message is updated.
      */
     suspend fun edit(
         event: GuildSlashEvent,
@@ -181,8 +194,9 @@ class HoneypotCommand(
         action: HoneypotAction,
         role: Role? = null,
         timeout: Long? = null,
+        dm: Boolean? = null,
         @LocalizationBundle("EventMessages") localizationContext: AppLocalizationContext
-    ) = openModal(event, localizationContext, channel, action, role, timeout, isEdit = true)
+    ) = openModal(event, localizationContext, channel, action, role, timeout, dm, isEdit = true)
 
     private suspend fun openModal(
         event: GuildSlashEvent,
@@ -191,6 +205,7 @@ class HoneypotCommand(
         action: HoneypotAction,
         role: Role?,
         timeout: Long?,
+        dm: Boolean?,
         isEdit: Boolean
     ) {
         if (!isAdmin(event.member)) {
@@ -215,7 +230,7 @@ class HoneypotCommand(
             return
         }
 
-        val pending = PendingConfig(channel.idLong, action, role?.idLong, timeout, isEdit)
+        val pending = PendingConfig(channel.idLong, action, role?.idLong, timeout, dm ?: current?.notifyUser ?: true, isEdit)
         event.replyModal(configModal(localizationContext, event.guild, pending, current)).queue()
     }
 
@@ -234,6 +249,8 @@ class HoneypotCommand(
         @ModalInput("reason") reason: String?,
         // Added: team roles, empty if nothing was selected.
         @ModalInput("exempt_roles") exemptRoles: List<Role>?,
+        // Added: invite for the DM.
+        @ModalInput("invite") invite: String?,
         @LocalizationBundle("EventMessages") localizationContext: AppLocalizationContext
     ) {
         val guild = event.guild ?: return
@@ -254,7 +271,9 @@ class HoneypotCommand(
             timeoutMinutes = pending.timeoutMinutes,
             reason = reason?.takeIf { it.isNotBlank() },
             // Added: @everyone is dropped, it would make the honeypot pointless.
-            exemptRoleIds = exemptRoles.orEmpty().filterNot { it.isPublicRole }.mapTo(linkedSetOf()) { it.idLong }
+            exemptRoleIds = exemptRoles.orEmpty().filterNot { it.isPublicRole }.mapTo(linkedSetOf()) { it.idLong },
+            notifyUser = pending.notifyUser,
+            inviteLink = HoneypotService.normalizeInvite(invite)
         )
         // Added: validate role, timeout, message length and reason length before saving.
         HoneypotService.validate(dto)?.let {
@@ -263,13 +282,17 @@ class HoneypotCommand(
         }
 
         if (pending.isEdit) {
-            // Changed: editing only updates the stored config, it used to post the message again.
+            // Changed: editing also updates the posted message, which may take longer than 3 seconds.
+            val hook = event.deferReply(true).await()
             val key = when {
                 !service.updateConfig(dto) -> "honeypot.not_configured"
-                service.getConfig(guild.idLong, pending.channelId)?.enabled == false -> "honeypot.updated_disabled"
+                !messages.refresh(guild, pending.channelId) -> "honeypot.updated_no_message"
                 else -> "honeypot.updated"
             }
-            event.replyLocalizedEphemeral(localizationContext, key).queue()
+            val disabled = service.getConfig(guild.idLong, pending.channelId)?.enabled == false
+            val text = listOfNotNull(key, "honeypot.still_disabled".takeIf { disabled })
+                .joinToString(" ") { localizationContext.localizeUser(it) }
+            hook.sendMessage(text).setEphemeral(true).queue()
             return
         }
 
@@ -290,11 +313,10 @@ class HoneypotCommand(
             return
         }
 
-        // Changed: the send is awaited so a failure is reported; mentions in the text do not ping.
+        // Changed: the send is awaited so a failure is reported.
         val key = try {
-            channel.sendMessage(HoneypotService.messageText(dto.content, dto.imageUrl))
-                .setAllowedMentions(emptyList<Message.MentionType>())
-                .await()
+            // Changed: sent as a Components v2 container with a counter, and replaces the former message.
+            messages.post(channel)
             "honeypot.created"
         } catch (e: Exception) {
             if (e is CancellationException) throw e
@@ -352,7 +374,9 @@ class HoneypotCommand(
             // Added: shows the team roles; the reply is ephemeral, so the mentions do not ping.
             val exempt = if (cfg.exemptRoleIds.isEmpty()) "" else
                 cfg.exemptRoleIds.joinToString(",", prefix = "exempt=") { "<@&$it>" }
-            "channel=<#${cfg.channelId}> action=${cfg.action} enabled=$enabled $timeout $exempt".trimEnd()
+            // Added: counter and DM.
+            val dm = if (cfg.notifyUser) "on" else "off"
+            "channel=<#${cfg.channelId}> action=${cfg.action} enabled=$enabled hits=${cfg.hits} dm=$dm $timeout $exempt".trimEnd()
         }
         // Changed: long lists did not fit into one message, and the command failed.
         event.replyLines(listOf(localizationContext.localizeUser("honeypot.list_header")) + lines)

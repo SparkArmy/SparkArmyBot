@@ -39,7 +39,11 @@ object LogMessages {
         action: ModerationAction,
         roleId: Long?,
         durationMinutes: Long?,
-        reason: String?
+        reason: String?,
+        // Added: the button for bans, and who used it.
+        executedAt: Instant = Instant.now(),
+        unbanButton: ActionRowChildComponent? = null,
+        unbannedBy: Long? = null
     ): MessageCreateData = message(
         "Catch-Zone ausgelöst", RED,
         "Benutzer" to user(userId),
@@ -48,7 +52,28 @@ object LogMessages {
         "Rolle" to roleId?.let { "<@&$it>" },
         "Dauer" to durationMinutes?.let(::duration),
         "Grund" to reason?.let { userText(it) },
-        "Zeit" to time(Instant.now())
+        "Zeit" to time(executedAt),
+        "Entbannt von" to unbannedBy?.let(::user),
+        buttons = listOfNotNull(unbanButton)
+    )
+
+    /** Added: tells a member why the catch zone punished them. [inviteLink] is for rejoining. */
+    fun catchZoneDm(
+        guildName: String,
+        action: ModerationAction,
+        durationMinutes: Long?,
+        reason: String?,
+        inviteLink: String?
+    ): MessageCreateData = message(
+        "Du hast in eine Catch-Zone geschrieben", ORANGE,
+        "Server" to userText(guildName),
+        "Folge" to label(action),
+        "Dauer" to durationMinutes?.let(::duration),
+        "Grund" to reason?.let { userText(it) },
+        footer = "In diesem Kanal darf niemand schreiben, er dient zum Erkennen von Spam.\n" +
+            "**Du warst das nicht?** Dann hat vermutlich jemand anderes Zugriff auf dein Konto. Ändere dein " +
+            "Passwort, das meldet alle Geräte ab, und schalte die Zwei-Faktor-Authentifizierung ein.",
+        buttons = listOfNotNull(inviteLink?.let { Button.link(it, "Wieder beitreten") })
     )
 
     /** A moderation action from Discord's audit log. Role changes list all roles of the entry. */
@@ -488,5 +513,7 @@ object LogMessages {
         ModerationAction.TEMPBAN -> "Tempban"
         // Added: removed by hand.
         ModerationAction.TIMEOUT_REMOVE -> "Timeout aufgehoben"
+        // Added: SOFTBAN.
+        ModerationAction.SOFTBAN -> "Softban (gebannt und sofort entbannt)"
     }
 }

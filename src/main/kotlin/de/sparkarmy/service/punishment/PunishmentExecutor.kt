@@ -314,7 +314,8 @@ class PunishmentExecutor(
                 true
             }
             // Cannot be undone, only marked as such.
-            ModerationAction.KICK -> true
+            // Changed: neither can a softban, the user is already unbanned.
+            ModerationAction.KICK, ModerationAction.SOFTBAN -> true
             ModerationAction.WARN -> {
                 val others = service.findActive(guild.idLong, row.targetUserId, setOf(ModerationAction.WARN))
                 // The role stays as long as there is another warning.
@@ -437,7 +438,9 @@ class PunishmentExecutor(
 
         /** Discord permission a moderator needs to issue or forgive [action]. */
         fun requiredPermission(action: ModerationAction): Permission = when (action) {
-            ModerationAction.BAN, ModerationAction.TEMPBAN, ModerationAction.UNBAN -> Permission.BAN_MEMBERS
+            // Added: SOFTBAN.
+            ModerationAction.BAN, ModerationAction.TEMPBAN, ModerationAction.SOFTBAN,
+            ModerationAction.UNBAN -> Permission.BAN_MEMBERS
             ModerationAction.KICK -> Permission.KICK_MEMBERS
             ModerationAction.ROLE_ADD, ModerationAction.ROLE_REMOVE, ModerationAction.HONEYPOT_ROLE,
             ModerationAction.SPY_ROLE, ModerationAction.UNDERCOVER_ROLE -> Permission.MANAGE_ROLES

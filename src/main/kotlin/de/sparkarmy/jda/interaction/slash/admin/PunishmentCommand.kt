@@ -274,7 +274,8 @@ class PunishmentCommand(
         val problem = executor.forgive(event.guild, event.member, row, reason)
         val key = when {
             problem != null -> problem.key
-            action == ModerationAction.KICK -> "punishment.forgiven_kick"
+            // Changed: after a softban the user has to rejoin as well.
+            action == ModerationAction.KICK || action == ModerationAction.SOFTBAN -> "punishment.forgiven_kick"
             else -> "punishment.forgiven"
         }
         // Changed: names what was taken back, as the moderator no longer picks the entry.

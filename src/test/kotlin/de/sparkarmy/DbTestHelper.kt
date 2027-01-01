@@ -299,6 +299,11 @@ fun testDb(): DBContext {
                     hpc_reason VARCHAR(512),
                     -- Added: exempt team roles as in V0.3.4.0.
                     hpc_exempt_role_ids TEXT,
+                    -- Added: counter and DM as in V0.11.2.0.
+                    hpc_hits BIGINT NOT NULL DEFAULT 0,
+                    hpc_message_id BIGINT,
+                    hpc_notify_user BOOLEAN NOT NULL DEFAULT TRUE,
+                    hpc_invite_link VARCHAR(100),
                     hpc_created_at BIGINT NOT NULL,
                     hpc_updated_at BIGINT NOT NULL
                 )

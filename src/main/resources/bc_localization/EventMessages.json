@@ -170,7 +170,7 @@
     "permission_denied": "You need administrator permissions for that.",
     "panel_channel_gone": "The channel of the panel does not exist anymore.",
     "bot_permissions": "I am missing permissions. For threads I need in the channel of the panel: View Channel, Send Messages, Read Message History, Create Private Threads, Send Messages in Threads, Manage Threads. For channels I need on the whole server: Manage Channels, Manage Roles, View Channels, Send Messages, Read Message History, Attach Files.",
-    "team_cannot_see": "Every team role has to see the channel of the panel, otherwise it cannot get into the threads.",
+    "team_cannot_see": "⚠️ These team roles do not see {channel} by themselves: {roles}. Only those who can see the channel get into the ticket threads. If the members have access through another role, all is well. Otherwise allow the roles to view the channel.",
     "roles_not_mentionable": "I cannot ping the team roles. Make them mentionable, give me the Mention Everyone permission or set a team channel.",
     "team_channel_unusable": "The team channel does not exist anymore, or I cannot write there.",
     "opener_cannot_write": "You are not allowed to write in threads of this channel. Please contact the server team.",
@@ -237,6 +237,8 @@
     "rating_closed": "This ticket was already rated or is open again.",
     "no_panel": "You cannot open a ticket right now.",
     "choose_panel": "What is it about?",
+    "color_invalid": "The color has to look like `#3498DB`.",
+    "name_invalid": "The name has to contain {number}, so tickets can be reopened. {panel} is possible as well. An example: `help-{number}`",
     "emoji_invalid": "I cannot use this emoji. Take a normal one or one of this server.",
     "close_days_thread": "Threads allow at most 6 days, because Discord archives them after 7 days.",
     "timezone_invalid": "I do not know this time zone. An example is `Europe/Berlin`.",
@@ -248,6 +250,7 @@
     "hours_label": "One entry per line (empty = always)",
     "settings_saved": "✅ Saved.",
     "settings": {
+      "name": "Names of tickets",
       "color_blue": "blue",
       "color_grey": "grey",
       "color_green": "green",
@@ -574,6 +577,9 @@
       "language": "Language"
     },
     "setting": {
+      "accent_color": "Color of the message",
+      "image": "Image",
+      "name_scheme": "Names of tickets",
       "title": "Title",
       "text": "Text",
       "button": "Button",

@@ -311,7 +311,8 @@ class HoneypotService(private val dbContext: DBContext) {
         fun normalizeInvite(text: String?): String? = text?.trim()?.takeIf { it.isNotEmpty() }
             ?.let { if ("://" in it) it else "https://$it" }
 
-        private fun isImageUrl(url: String): Boolean = url.length <= MAX_IMAGE_URL_LENGTH &&
+        // Changed: also used for ticket panels.
+        internal fun isImageUrl(url: String): Boolean = url.length <= MAX_IMAGE_URL_LENGTH &&
             runCatching { URI(url) }.getOrNull()?.let { it.scheme?.lowercase() in setOf("http", "https") && it.host != null } == true
 
         /** Checks the options which are already known before the modal is opened. */

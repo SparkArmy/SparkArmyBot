@@ -195,7 +195,7 @@
     "permission_denied": "Dafür brauchst du Administratorrechte.",
     "panel_channel_gone": "Der Kanal des Panels existiert nicht mehr.",
     "bot_permissions": "Mir fehlen Rechte. Für Threads brauche ich im Kanal des Panels: Kanal ansehen, Nachrichten senden, Nachrichtenverlauf anzeigen, Private Threads erstellen, Nachrichten in Threads senden, Threads verwalten. Für Kanäle brauche ich auf dem ganzen Server: Kanäle verwalten, Rollen verwalten, Kanäle ansehen, Nachrichten senden, Nachrichtenverlauf anzeigen, Dateien anhängen.",
-    "team_cannot_see": "Jede Teamrolle muss den Kanal des Panels sehen können, sonst kommt sie nicht in die Threads.",
+    "team_cannot_see": "⚠️ Diese Teamrollen sehen {channel} nicht von sich aus: {roles}. In die Ticket-Threads kommt nur, wer den Kanal sehen kann. Haben die Mitglieder den Zugriff über eine andere Rolle, ist alles in Ordnung. Sonst gib den Rollen dort das Recht „Kanal ansehen“.",
     "roles_not_mentionable": "Ich kann die Teamrollen nicht anpingen. Mach sie erwähnbar, gib mir das Recht „Alle erwähnen“ oder stelle einen Team-Kanal ein.",
     "team_channel_unusable": "Den Team-Kanal gibt es nicht mehr, oder ich kann dort nicht schreiben.",
     "opener_cannot_write": "Du darfst in diesem Kanal nicht in Threads schreiben. Bitte wende dich an das Serverteam.",
@@ -262,6 +262,8 @@
     "rating_closed": "Dieses Ticket wurde schon bewertet oder ist wieder offen.",
     "no_panel": "Du kannst gerade kein Ticket öffnen.",
     "choose_panel": "Worum geht es?",
+    "color_invalid": "Die Farbe muss wie `#3498DB` aussehen.",
+    "name_invalid": "Der Name muss {number} enthalten, damit sich Tickets wieder öffnen lassen. Erlaubt ist außerdem {panel}. Ein Beispiel: `hilfe-{number}`",
     "emoji_invalid": "Dieses Emoji kann ich nicht verwenden. Nimm ein normales Emoji oder eines von diesem Server.",
     "close_days_thread": "Bei Threads sind höchstens 6 Tage möglich, weil Discord sie nach 7 Tagen archiviert.",
     "timezone_invalid": "Diese Zeitzone kenne ich nicht. Ein Beispiel ist `Europe/Berlin`.",
@@ -273,6 +275,7 @@
     "hours_label": "Ein Eintrag pro Zeile (leer = immer)",
     "settings_saved": "✅ Gespeichert.",
     "settings": {
+      "name": "Namen der Tickets",
       "color_blue": "Blau",
       "color_grey": "Grau",
       "color_green": "Grün",
@@ -599,6 +602,9 @@
       "language": "Sprache"
     },
     "setting": {
+      "accent_color": "Farbe der Nachricht",
+      "image": "Bild",
+      "name_scheme": "Namen der Tickets",
       "title": "Titel",
       "text": "Text",
       "button": "Button",

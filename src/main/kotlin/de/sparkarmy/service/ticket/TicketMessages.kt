@@ -4,6 +4,8 @@ import de.sparkarmy.service.language.Texts
 import dev.freya02.botcommands.jda.ktx.messages.MessageCreate
 import net.dv8tion.jda.api.components.actionrow.ActionRowChildComponent
 import net.dv8tion.jda.api.components.buttons.Button
+import net.dv8tion.jda.api.components.mediagallery.MediaGallery
+import net.dv8tion.jda.api.components.mediagallery.MediaGalleryItem
 import net.dv8tion.jda.api.utils.messages.MessageCreateData
 import java.awt.Color
 
@@ -23,17 +25,23 @@ object TicketMessages {
     private val GREY = Color(0x95, 0xA5, 0xA6)
 
     fun panel(panel: TicketService.Panel, button: ActionRowChildComponent): MessageCreateData =
-        message(BLUE, "### ${panel.title}\n${panel.description}", listOf(button))
+        panelMessage(panel.title, panel.description, panel.accentColor, panel.imageUrl, listOf(listOf(button)))
 
     /** Added: several panels in one message. [rows] are the rows of buttons, or a single select menu. */
     fun multiPanel(multi: TicketService.MultiPanel, rows: List<List<ActionRowChildComponent>>): MessageCreateData =
-        MessageCreate(useComponentsV2 = true) {
-            container {
-                accentColor = BLUE
-                text("### ${multi.title}\n${multi.description}")
-                rows.forEach { actionRow(it) }
-            }
+        panelMessage(multi.title, multi.description, multi.accentColor, multi.imageUrl, rows)
+
+    /** Added: color and image can be chosen. */
+    private fun panelMessage(
+        title: String, description: String, color: Int?, imageUrl: String?, rows: List<List<ActionRowChildComponent>>
+    ): MessageCreateData = MessageCreate(useComponentsV2 = true) {
+        container {
+            accentColor = color?.let { Color(it) } ?: BLUE
+            text("### $title\n$description")
+            if (imageUrl != null) components += MediaGallery.of(MediaGalleryItem.fromUrl(imageUrl))
+            rows.forEach { actionRow(it) }
         }
+    }
 
     /**
      * Added: what the button of each panel says in a message with several ones. Labels like "Open a

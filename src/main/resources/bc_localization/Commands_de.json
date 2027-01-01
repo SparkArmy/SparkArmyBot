@@ -668,6 +668,12 @@
         },
         "team_channel": {
           "description": "Nur Threads: Team hier informieren statt die Rollen zu pingen, Beitritt per Button"
+        },
+        "color": {
+          "description": "Farbe der Nachricht wie #3498DB, - für den Standard"
+        },
+        "image": {
+          "description": "Link zu einem Bild unter dem Text, - entfernt es"
         }
       }
     },
@@ -699,6 +705,12 @@
         },
         "ping_team": {
           "description": "Nur Threads: Team-Kanal nicht mehr nutzen und die Teamrollen pingen"
+        },
+        "color": {
+          "description": "Farbe der Nachricht wie #3498DB, - für den Standard"
+        },
+        "image": {
+          "description": "Link zu einem Bild unter dem Text, - entfernt es"
         }
       }
     },
@@ -727,6 +739,12 @@
         },
         "keep_messages": {
           "description": "Die einzelnen Nachrichten der Panels behalten (Standard: nein)"
+        },
+        "color": {
+          "description": "Farbe der Nachricht wie #3498DB, - für den Standard"
+        },
+        "image": {
+          "description": "Link zu einem Bild unter dem Text, - entfernt es"
         }
       }
     },
@@ -744,6 +762,12 @@
         },
         "keep_messages": {
           "description": "Die einzelnen Nachrichten der Panels behalten (Standard: nein)"
+        },
+        "color": {
+          "description": "Farbe der Nachricht wie #3498DB, - für den Standard"
+        },
+        "image": {
+          "description": "Link zu einem Bild unter dem Text, - entfernt es"
         }
       }
     },
@@ -795,6 +819,9 @@
         },
         "rating": {
           "description": "Nach dem Schließen per DM um eine Bewertung bitten"
+        },
+        "name": {
+          "description": "Name neuer Tickets mit number und panel in geschweiften Klammern, - für den Standard"
         }
       }
     },

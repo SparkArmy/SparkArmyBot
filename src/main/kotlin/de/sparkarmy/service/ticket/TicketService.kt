@@ -37,6 +37,10 @@ class TicketService(private val dbContext: DBContext) {
         val buttonLabel: String,
         val welcome: String? = null,
         val questions: List<String> = emptyList(),
+        /** Added: 0xRRGGBB, null for the default color. */
+        val accentColor: Int? = null,
+        /** Added: shown below the text. */
+        val imageUrl: String? = null,
         // Added: set by /ticket-settings.
         val options: Options = Options()
     )
@@ -57,7 +61,9 @@ class TicketService(private val dbContext: DBContext) {
         val rating: Boolean = false,
         val supportHours: String? = null,
         val timezone: String = "Europe/Berlin",
-        val blockOutsideHours: Boolean = false
+        val blockOutsideHours: Boolean = false,
+        /** Name of new tickets, see [TicketManager.channelName]. Null for the default. */
+        val nameScheme: String? = null
     ) {
         /** Null if there are none. */
         val hours: SupportHours? get() = supportHours?.let { SupportHours.parse(it) }
@@ -73,6 +79,10 @@ class TicketService(private val dbContext: DBContext) {
         val title: String,
         val description: String,
         val dropdown: Boolean = false,
+        /** Added: 0xRRGGBB, null for the default color. */
+        val accentColor: Int? = null,
+        /** Added: shown below the text. */
+        val imageUrl: String? = null,
         val panelIds: Set<Long>
     )
 
@@ -137,6 +147,8 @@ class TicketService(private val dbContext: DBContext) {
         row.title = multi.title
         row.description = multi.description
         row.dropdown = multi.dropdown
+        row.accentColor = multi.accentColor
+        row.imageUrl = multi.imageUrl
         row.panelIds = join(multi.panelIds)
         row.flush()
         row.toDto()
@@ -288,6 +300,9 @@ class TicketService(private val dbContext: DBContext) {
         supportHours = options.supportHours
         timezone = options.timezone
         blockOutsideHours = options.blockOutsideHours
+        nameScheme = options.nameScheme
+        accentColor = panel.accentColor
+        imageUrl = panel.imageUrl
     }
 
     private fun TicketPanelEntity.toDto() = Panel(
@@ -315,8 +330,11 @@ class TicketService(private val dbContext: DBContext) {
             rating = rating,
             supportHours = supportHours,
             timezone = timezone,
-            blockOutsideHours = blockOutsideHours
-        )
+            blockOutsideHours = blockOutsideHours,
+            nameScheme = nameScheme
+        ),
+        accentColor = accentColor,
+        imageUrl = imageUrl
     )
 
     private fun TicketMultiPanelEntity.toDto() = MultiPanel(
@@ -327,6 +345,8 @@ class TicketService(private val dbContext: DBContext) {
         title = title,
         description = description,
         dropdown = dropdown,
+        accentColor = accentColor,
+        imageUrl = imageUrl,
         panelIds = split(panelIds)
     )
 

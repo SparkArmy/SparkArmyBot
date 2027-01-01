@@ -82,6 +82,10 @@ class TicketSettingsCommand(
                     usePredefinedChoices = true
                 }
                 option("emoji") { description = "Emoji of the button, - removes it" }
+                option("name") {
+                    description = "Name of new tickets; {number} and {panel} are replaced, - for the default"
+                    lengthRange(1..MAX_NAME_LENGTH)
+                }
                 option("maxTickets") {
                     description = "How many open tickets each person may have"
                     valueRange(1L..MAX_OPEN)
@@ -119,6 +123,7 @@ class TicketSettingsCommand(
         @LocalizationBundle("EventMessages") localizationContext: AppLocalizationContext,
         color: TicketColor? = null,
         emoji: String? = null,
+        name: String? = null,
         maxTickets: Long? = null,
         closeOnLeave: Boolean? = null,
         closeAfterDays: Long? = null,
@@ -127,22 +132,28 @@ class TicketSettingsCommand(
         val hook = event.deferReply(true).await()
         val current = service.findPanel(panel, event.guild.idLong)
         val removesEmoji = emoji?.trim() == "-"
+        val scheme = name?.trim()
         val problem = when {
             !event.member.hasPermission(Permission.ADMINISTRATOR) -> "ticket.permission_denied"
             current == null -> "ticket.panel_not_found"
             emoji != null && !removesEmoji && !isUsable(event.guild, emoji) -> "ticket.emoji_invalid"
+            scheme != null && scheme != "-" && !TicketManager.isNameScheme(scheme) -> "ticket.name_invalid"
             closeAfterDays != null && closeAfterDays > TicketManager.MAX_THREAD_DAYS && current.mode == TicketMode.THREAD ->
                 "ticket.close_days_thread"
             else -> null
         }
         if (problem != null) {
-            hook.sendMessage(localizationContext.localizeUser(problem)).setEphemeral(true).await()
+            hook.sendMessage(localizationContext.localizeUser(
+                // The braces would be replaced in the text itself.
+                problem, "number" to "{number}", "panel" to "{panel}"
+            )).setEphemeral(true).await()
             return
         }
         save(hook, event.member, localizationContext, current!!) {
             it.copy(
                 color = color ?: it.color,
                 emoji = if (removesEmoji) null else emoji?.trim() ?: it.emoji,
+                nameScheme = if (scheme == "-") null else scheme ?: it.nameScheme,
                 maxOpen = maxTickets?.toInt() ?: it.maxOpen,
                 closeOnLeave = closeOnLeave ?: it.closeOnLeave,
                 closeAfterDays = closeAfterDays?.toInt() ?: it.closeAfterDays,
@@ -307,6 +318,7 @@ class TicketSettingsCommand(
         }
         return "**#${panel.id} ${panel.title}**\n" + listOf(
             "button" to listOfNotNull(text("color_${options.color.name.lowercase()}"), options.emoji).joinToString(" "),
+            "name" to "`${options.nameScheme ?: TicketManager.DEFAULT_NAME_SCHEME}`",
             "max_open" to options.maxOpen.toString(),
             "close_on_leave" to yesNo(options.closeOnLeave),
             "close_after_days" to if (options.closeAfterDays == 0) text("never") else options.closeAfterDays.toString(),
@@ -321,6 +333,7 @@ class TicketSettingsCommand(
     private fun changes(old: Options, new: Options): List<String> = listOfNotNull(
         "color".takeIf { old.color != new.color },
         "emoji".takeIf { old.emoji != new.emoji },
+        "name_scheme".takeIf { old.nameScheme != new.nameScheme },
         "max_open".takeIf { old.maxOpen != new.maxOpen },
         "auto_close".takeIf {
             old.closeOnLeave != new.closeOnLeave || old.closeAfterDays != new.closeAfterDays
@@ -336,6 +349,7 @@ class TicketSettingsCommand(
 
     private companion object {
         const val MAX_OPEN = 10L
+        const val MAX_NAME_LENGTH = 89
         const val MAX_DAYS = 30L
 
         // As in V0.11.4.0.

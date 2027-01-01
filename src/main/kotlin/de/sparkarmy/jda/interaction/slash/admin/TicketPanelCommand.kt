@@ -5,6 +5,7 @@ import de.sparkarmy.database.table.Guilds
 import de.sparkarmy.jda.interaction.slash.ticket.TicketPanelPublisher
 import de.sparkarmy.model.GuildFeature
 import de.sparkarmy.model.ticket.TicketMode
+import de.sparkarmy.service.honeypot.HoneypotService
 import de.sparkarmy.service.logging.LogMessages
 import de.sparkarmy.service.persistence.PersistenceService
 import de.sparkarmy.service.ticket.TicketManager
@@ -81,6 +82,7 @@ class TicketPanelCommand(
                     description = "Whether tickets are private threads or own channels"
                     usePredefinedChoices = true
                 }
+                designOptions()
                 placeOptions()
             }
             subcommand("edit", ::edit) {
@@ -94,6 +96,7 @@ class TicketPanelCommand(
                     description = "For new tickets: private threads or own channels"
                     usePredefinedChoices = true
                 }
+                designOptions()
                 placeOptions()
                 option("pingTeam") { description = "Threads only: stop using the team channel and ping the team roles" }
             }
@@ -141,7 +144,14 @@ class TicketPanelCommand(
         option("multiPanel") { description = "Number of the multi panel from /ticket-panel list" }
     }
 
+    /** Added. */
+    private fun SlashSubcommandBuilder.designOptions() {
+        option("color") { description = "Color of the message like #3498DB, - for the default" }
+        option("image") { description = "Link to an image below the text, - removes it" }
+    }
+
     private fun SlashSubcommandBuilder.multiOptions() {
+        designOptions()
         option("dropdown") { description = "Select menu instead of buttons (default: buttons)" }
         option("keepMessages") { description = "Keep the single messages of the panels as well (default: no)" }
         customOption("localizationContext")
@@ -162,9 +172,11 @@ class TicketPanelCommand(
         mode: TicketMode,
         @LocalizationBundle("EventMessages") localizationContext: AppLocalizationContext,
         category: Category? = null,
-        teamChannel: GuildMessageChannel? = null
+        teamChannel: GuildMessageChannel? = null,
+        color: String? = null,
+        image: String? = null
     ) = openModal(
-        event, localizationContext,
+        event, localizationContext, Design(color, image),
         Panel(
             guildId = event.guild.idLong,
             channelId = channel.idLong,
@@ -187,14 +199,16 @@ class TicketPanelCommand(
         mode: TicketMode? = null,
         category: Category? = null,
         teamChannel: GuildMessageChannel? = null,
-        pingTeam: Boolean? = null
+        pingTeam: Boolean? = null,
+        color: String? = null,
+        image: String? = null
     ) {
         val current = service.findPanel(panel, event.guild.idLong) ?: run {
             event.replyLocalizedEphemeral(localizationContext, "ticket.panel_not_found").queue()
             return
         }
         openModal(
-            event, localizationContext,
+            event, localizationContext, Design(color, image),
             current.copy(
                 title = title ?: current.title,
                 mode = mode ?: current.mode,
@@ -204,7 +218,33 @@ class TicketPanelCommand(
         )
     }
 
-    private fun openModal(event: GuildSlashEvent, ctx: AppLocalizationContext, panel: Panel) {
+    /** Added: what was typed for the look of a message. Null keeps what there is, "-" removes it. */
+    private class Design(private val color: String?, private val image: String?) {
+
+        /** The localization key of what is wrong, or null. */
+        val problem: String?
+            get() = when {
+                color != null && color.trim() != "-" && !COLOR.matches(color.trim()) -> "ticket.color_invalid"
+                image != null && image.trim() != "-" && !HoneypotService.isImageUrl(image.trim()) -> "honeypot.image_invalid"
+                else -> null
+            }
+
+        fun color(current: Int?): Int? = when (val text = color?.trim()) {
+            null -> current
+            "-" -> null
+            else -> text.removePrefix("#").toInt(16)
+        }
+
+        fun image(current: String?): String? = if (image == null) current else image.trim().takeIf { it != "-" }
+    }
+
+    private fun openModal(event: GuildSlashEvent, ctx: AppLocalizationContext, design: Design, former: Panel) {
+        // Added: before the texts are typed.
+        design.problem?.let {
+            event.replyLocalizedEphemeral(ctx, it).queue()
+            return
+        }
+        val panel = former.copy(accentColor = design.color(former.accentColor), imageUrl = design.image(former.imageUrl))
         if (!event.member.hasPermission(Permission.ADMINISTRATOR)) {
             event.replyLocalizedEphemeral(ctx, "ticket.permission_denied").queue()
             return
@@ -309,6 +349,11 @@ class TicketPanelCommand(
             )
         )
         answer(if (published) "ticket.panel_saved" else "ticket.panel_not_sent", "id" to saved.id)
+        // Added: refused the panel before, although the team may see the channel through another role.
+        val hidden = ticketManager.rolesWithoutAccess(guild, saved)
+        if (hidden.isNotEmpty()) {
+            answer("ticket.team_cannot_see", "roles" to hidden.joinToString { it.asMention }, "channel" to "<#${saved.channelId}>")
+        }
     }
 
     /** Keys of the changed settings, see [LogMessages]. */
@@ -316,6 +361,8 @@ class TicketPanelCommand(
         "title".takeIf { old.title != new.title },
         "text".takeIf { old.description != new.description },
         "button".takeIf { old.buttonLabel != new.buttonLabel },
+        "accent_color".takeIf { old.accentColor != new.accentColor },
+        "image".takeIf { old.imageUrl != new.imageUrl },
         "welcome".takeIf { old.welcome != new.welcome },
         "questions".takeIf { old.questions != new.questions },
         "team_roles".takeIf { old.teamRoleIds != new.teamRoleIds },
@@ -391,9 +438,11 @@ class TicketPanelCommand(
         channel: TextChannel,
         @LocalizationBundle("EventMessages") localizationContext: AppLocalizationContext,
         dropdown: Boolean = false,
-        keepMessages: Boolean = false
+        keepMessages: Boolean = false,
+        color: String? = null,
+        image: String? = null
     ) = openMultiModal(
-        event, localizationContext,
+        event, localizationContext, Design(color, image),
         MultiPanel(
             guildId = event.guild.idLong, channelId = channel.idLong, title = title, description = "",
             dropdown = dropdown, panelIds = emptySet()
@@ -408,21 +457,28 @@ class TicketPanelCommand(
         @LocalizationBundle("EventMessages") localizationContext: AppLocalizationContext,
         title: String? = null,
         dropdown: Boolean? = null,
-        keepMessages: Boolean = false
+        keepMessages: Boolean = false,
+        color: String? = null,
+        image: String? = null
     ) {
         val current = service.findMultiPanel(multiPanel, event.guild.idLong) ?: run {
             event.replyLocalizedEphemeral(localizationContext, "ticket.multi_not_found").queue()
             return
         }
         openMultiModal(
-            event, localizationContext,
+            event, localizationContext, Design(color, image),
             current.copy(title = title ?: current.title, dropdown = dropdown ?: current.dropdown), keepMessages
         )
     }
 
     private suspend fun openMultiModal(
-        event: GuildSlashEvent, ctx: AppLocalizationContext, multi: MultiPanel, keepMessages: Boolean
+        event: GuildSlashEvent, ctx: AppLocalizationContext, design: Design, former: MultiPanel, keepMessages: Boolean
     ) {
+        design.problem?.let {
+            event.replyLocalizedEphemeral(ctx, it).queue()
+            return
+        }
+        val multi = former.copy(accentColor = design.color(former.accentColor), imageUrl = design.image(former.imageUrl))
         val channel = event.guild.getTextChannelById(multi.channelId)
         // A menu has at most 25 entries, those already chosen must be among them.
         val panels = service.listPanels(event.guild.idLong)
@@ -531,6 +587,7 @@ class TicketPanelCommand(
     private companion object {
         /** Added: options of a select menu, limit of Discord. */
         const val MAX_MULTI_PANELS = 25
+        val COLOR = Regex("#?[0-9a-fA-F]{6}")
         const val MIN_MULTI_PANELS = 2
 
         // As in V0.5.0.0.

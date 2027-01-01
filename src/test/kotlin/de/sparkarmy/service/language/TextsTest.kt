@@ -64,7 +64,7 @@ class TextsTest {
         assertEquals(emptySet<String>(), titles.map { "title.$it" }.toSet() - german.keys)
         val settings = listOf("TicketPanelCommand.kt", "TicketSettingsCommand.kt")
             .flatMap { file -> Regex("\"(\\w+)\"\\.takeIf").findAll(source.getValue(file)).map { "setting.${it.groupValues[1]}" } }
-        assertEquals(17, settings.size)
+        assertEquals(20, settings.size)
         assertEquals(emptySet<String>(), settings.toSet() - german.keys)
     }
 

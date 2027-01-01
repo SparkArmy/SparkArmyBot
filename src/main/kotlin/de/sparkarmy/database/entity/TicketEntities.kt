@@ -34,6 +34,9 @@ class TicketPanelEntity(id: EntityID<Long>) : LongEntity(id) {
     var supportHours by TicketPanels.supportHours
     var timezone by TicketPanels.timezone
     var blockOutsideHours by TicketPanels.blockOutsideHours
+    var accentColor by TicketPanels.accentColor
+    var imageUrl by TicketPanels.imageUrl
+    var nameScheme by TicketPanels.nameScheme
 }
 
 /** Added: a message which offers several panels. */
@@ -47,6 +50,8 @@ class TicketMultiPanelEntity(id: EntityID<Long>) : LongEntity(id) {
     var description by TicketMultiPanels.description
     var dropdown by TicketMultiPanels.dropdown
     var panelIds by TicketMultiPanels.panelIds
+    var accentColor by TicketMultiPanels.accentColor
+    var imageUrl by TicketMultiPanels.imageUrl
 }
 
 /** Added: a ticket. */

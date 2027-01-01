@@ -211,6 +211,10 @@ fun testDb(): DBContext {
                 CREATE TABLE IF NOT EXISTS table_ticket_panel (
                     pk_tkp_id BIGINT AUTO_INCREMENT PRIMARY KEY,
                     tkp_guild_id BIGINT NOT NULL,
+                    -- Added: as in V0.11.6.0.
+                    tkp_accent_color INTEGER,
+                    tkp_image_url VARCHAR(2048),
+                    tkp_name_scheme VARCHAR(100),
                     -- Added: as in V0.11.4.0.
                     tkp_button_color INTEGER NOT NULL DEFAULT 0,
                     tkp_emoji VARCHAR(100),
@@ -241,6 +245,9 @@ fun testDb(): DBContext {
                 CREATE TABLE IF NOT EXISTS table_ticket_multi_panel (
                     pk_tkm_id BIGINT AUTO_INCREMENT PRIMARY KEY,
                     tkm_guild_id BIGINT NOT NULL,
+                    -- Added: as in V0.11.6.0.
+                    tkm_accent_color INTEGER,
+                    tkm_image_url VARCHAR(2048),
                     tkm_channel_id BIGINT NOT NULL,
                     tkm_message_id BIGINT,
                     tkm_title VARCHAR(100) NOT NULL,

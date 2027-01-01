@@ -50,7 +50,6 @@ class TicketManager(
     enum class Problem(val key: String) {
         PANEL_CHANNEL_GONE("ticket.panel_channel_gone"),
         BOT_PERMISSIONS("ticket.bot_permissions"),
-        TEAM_CANNOT_SEE("ticket.team_cannot_see"),
         ROLES_NOT_MENTIONABLE("ticket.roles_not_mentionable"),
         TEAM_CHANNEL("ticket.team_channel_unusable"),
         OPENER_CANNOT_WRITE("ticket.opener_cannot_write"),
@@ -129,8 +128,7 @@ class TicketManager(
 
         if (!self.hasPermission(channel, *THREAD_PERMISSIONS)) return Problem.BOT_PERMISSIONS
         val roles = teamRoles(guild, panel.teamRoleIds)
-        // Discord only lets members into a thread who can see its channel.
-        if (roles.any { !it.hasPermission(channel, Permission.VIEW_CHANNEL) }) return Problem.TEAM_CANNOT_SEE
+        // Changed: team roles which do not see the channel are no problem here, see [rolesWithoutAccess].
         if (panel.teamChannelId != null) {
             val teamChannel = guild.getChannelById(GuildMessageChannel::class.java, panel.teamChannelId)
             return if (teamChannel?.canTalk() == true) null else Problem.TEAM_CHANNEL
@@ -138,6 +136,16 @@ class TicketManager(
         // The ping is what adds the team to the thread.
         val canPing = self.hasPermission(channel, Permission.MESSAGE_MENTION_EVERYONE) || roles.all { it.isMentionable }
         return if (canPing) null else Problem.ROLES_NOT_MENTIONABLE
+    }
+
+    /**
+     * Added: team roles which do not see the channel of [panel] by themselves. Discord only lets members
+     * into a thread who see its channel, but they may do so through another role, so this is only a hint.
+     */
+    fun rolesWithoutAccess(guild: Guild, panel: Panel): List<Role> {
+        if (panel.mode != TicketMode.THREAD) return emptyList()
+        val channel = guild.getTextChannelById(panel.channelId) ?: return emptyList()
+        return teamRoles(guild, panel.teamRoleIds).filterNot { it.hasPermission(channel, Permission.VIEW_CHANNEL) }
     }
 
     private fun teamRoles(guild: Guild, ids: Set<Long>): List<Role> = ids.mapNotNull { guild.getRoleById(it) }
@@ -277,11 +285,11 @@ class TicketManager(
         }
     }
 
-    // Named by number only, so user names do not stay in the channel list (GDPR).
+    // Changed: the name can be set, but not with user names, so these do not stay in the channel list (GDPR).
     private suspend fun createChannel(
         guild: Guild, panel: Panel, panelChannel: TextChannel, ticket: Ticket, opener: Member
     ): GuildMessageChannel {
-        val name = "ticket-${ticket.id}"
+        val name = channelName(panel, ticket.id)
         if (panel.mode == TicketMode.THREAD) {
             val thread = panelChannel.createThreadChannel(name, true)
                 // Only the bot adds people, through /ticket add.
@@ -628,6 +636,26 @@ class TicketManager(
 
         /** Added: Discord archives threads after 7 days, and the warning has to come before that. */
         const val MAX_THREAD_DAYS = 6
+
+        const val DEFAULT_NAME_SCHEME = "ticket-{number}"
+        private const val MAX_NAME_LENGTH = 100
+
+        /** Added: fills in the scheme of [panel]. Long titles are shortened, so the number is never cut off. */
+        internal fun channelName(panel: Panel, ticketId: Long): String {
+            val scheme = panel.options.nameScheme ?: DEFAULT_NAME_SCHEME
+            val length = scheme.replace("{number}", "$ticketId").replace("{panel}", "").length
+            val count = scheme.split("{panel}").size - 1
+            val title = if (count == 0) "" else panel.title.take(((MAX_NAME_LENGTH - length) / count).coerceAtLeast(0)).trim()
+            // The title last, as it could contain a placeholder itself.
+            return scheme.replace("{number}", "$ticketId").replace("{panel}", title).take(MAX_NAME_LENGTH)
+        }
+
+        /** Added: with the number, as /ticket reopen needs it. */
+        fun isNameScheme(text: String): Boolean = "{number}" in text && text.length <= MAX_NAME_LENGTH - NUMBER_LENGTH &&
+            '{' !in text.replace("{number}", "").replace("{panel}", "")
+
+        /** How much longer a number can be than its placeholder. */
+        private const val NUMBER_LENGTH = 11
 
         /** Added: time to answer after the warning. */
         private val WARNING_PERIOD = Duration.ofDays(1)

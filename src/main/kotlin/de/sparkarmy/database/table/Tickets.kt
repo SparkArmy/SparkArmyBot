@@ -30,6 +30,10 @@ object TicketPanels : IdTable<Long>("table_ticket_panel") {
     val supportHours = varchar("tkp_support_hours", 500).nullable()
     val timezone = varchar("tkp_timezone", 50).default("Europe/Berlin")
     val blockOutsideHours = bool("tkp_block_outside_hours").default(false)
+    // Added: see V0.11.6.0.
+    val accentColor = integer("tkp_accent_color").nullable()
+    val imageUrl = varchar("tkp_image_url", 2048).nullable()
+    val nameScheme = varchar("tkp_name_scheme", 100).nullable()
 }
 
 /** Table: table_ticket_multi_panel. Added, see V0.11.3.0 for the columns. */
@@ -43,6 +47,9 @@ object TicketMultiPanels : IdTable<Long>("table_ticket_multi_panel") {
     val description = varchar("tkm_description", 2000)
     val dropdown = bool("tkm_dropdown").default(false)
     val panelIds = text("tkm_panel_ids")
+    // Added: see V0.11.6.0.
+    val accentColor = integer("tkm_accent_color").nullable()
+    val imageUrl = varchar("tkm_image_url", 2048).nullable()
 }
 
 /** Table: table_ticket. Added, see V0.5.0.0 for the columns. */

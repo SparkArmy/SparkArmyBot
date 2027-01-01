@@ -171,7 +171,19 @@ class TicketManagerTest {
         every { guild.selfMember.hasPermission(panelChannel, Permission.MESSAGE_MENTION_EVERYONE) } returns false
         assertEquals(Problem.ROLES_NOT_MENTIONABLE, manager.checkPanel(guild, panel))
         every { teamRole.hasPermission(panelChannel, Permission.VIEW_CHANNEL) } returns false
-        assertEquals(Problem.TEAM_CANNOT_SEE, manager.checkPanel(guild, panel))
+        assertEquals(Problem.ROLES_NOT_MENTIONABLE, manager.checkPanel(guild, panel))
+    }
+
+    @Test
+    fun `a team role which does not see the channel is only a hint`() = runBlocking<Unit> {
+        val panel = panel()
+        assertEquals(emptyList<Role>(), manager.rolesWithoutAccess(guild, panel))
+        every { teamRole.hasPermission(panelChannel, Permission.VIEW_CHANNEL) } returns false
+        assertEquals(listOf(teamRole), manager.rolesWithoutAccess(guild, panel))
+        // Own channels give the team access themselves.
+        assertEquals(emptyList<Role>(), manager.rolesWithoutAccess(guild, panel.copy(mode = TicketMode.CHANNEL)))
+        assertNull(manager.checkPanel(guild, panel))
+        assertNull(manager.open(guild, panel, opener, emptyList(), buttons).problem)
     }
 
     @Test
@@ -262,11 +274,50 @@ class TicketManagerTest {
     @Test
     fun `options are stored`() = runBlocking<Unit> {
         val options = TicketService.Options(
-            TicketColor.RED, "🎫", 3, setOf(1L, 2L), setOf(3L), true, 5, true, "Mo 9-17", "Europe/London", true
+            TicketColor.RED, "🎫", 3, setOf(1L, 2L), setOf(3L), true, 5, true, "Mo 9-17", "Europe/London", true, "help-{number}"
         )
         val panel = panelWith(options)
         assertEquals(options, service.findPanel(panel.id, GUILD)!!.options)
         assertEquals(TicketService.Options(), service.findPanel(panel().id, GUILD)!!.options)
+    }
+
+    @Test
+    fun `tickets are named by the scheme of the panel`() = runBlocking<Unit> {
+        val panel = panel()
+        fun name(scheme: String?, title: String = "Support") =
+            TicketManager.channelName(panel.copy(title = title, options = TicketService.Options(nameScheme = scheme)), 42)
+        assertEquals("ticket-42", name(null))
+        assertEquals("Support 42", name("{panel} {number}"))
+        // The title is shortened and not searched for placeholders.
+        assertEquals("a".repeat(97) + "-42", name("{panel}-{number}", "a".repeat(100)))
+        assertEquals("{number}-42", name("{panel}-{number}", "{number}"))
+
+        for (valid in listOf("help-{number}", "{panel} {number}")) assertTrue(TicketManager.isNameScheme(valid), valid)
+        for (invalid in listOf("help", "{user}-{number}", "{number}" + "a".repeat(90))) {
+            assertFalse(TicketManager.isNameScheme(invalid), invalid)
+        }
+
+        manager.open(guild, panelWith(TicketService.Options(nameScheme = "help-{number}")), opener, emptyList(), buttons)
+        verify { panelChannel.createThreadChannel(match { it.matches(Regex("help-\\d+")) }, true) }
+    }
+
+    @Test
+    fun `panels show their color and image`() = runBlocking<Unit> {
+        val image = "https://example.org/a.png"
+        val panel = service.savePanel(panel().copy(accentColor = 0x123456, imageUrl = image))
+        assertEquals(panel, service.findPanel(panel.id, GUILD))
+        val multi = service.saveMultiPanel(multi(panel).copy(accentColor = 0, imageUrl = image))
+        assertEquals(multi, service.findMultiPanel(multi.id, GUILD))
+
+        val button = Button.primary("a", "a")
+        TicketMessages.panel(panel, button).toData().toString().let {
+            assertTrue(image in it && "\"accent_color\":${0x123456}" in it, it)
+        }
+        TicketMessages.multiPanel(multi, listOf(listOf(button))).toData().toString().let {
+            assertTrue(image in it && "\"accent_color\":0" in it, it)
+        }
+        val plain = TicketMessages.panel(panel(), button).toData().toString()
+        assertTrue("\"accent_color\":${0x3498DB}" in plain && "https" !in plain, plain)
     }
 
     @Test

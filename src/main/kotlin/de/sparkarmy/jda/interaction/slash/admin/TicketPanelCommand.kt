@@ -4,11 +4,13 @@ import de.sparkarmy.database.entity.Guild
 import de.sparkarmy.database.table.Guilds
 import de.sparkarmy.jda.interaction.slash.ticket.TicketPanelPublisher
 import de.sparkarmy.model.GuildFeature
+import de.sparkarmy.model.ticket.MultiPanelLayout
 import de.sparkarmy.model.ticket.TicketMode
 import de.sparkarmy.service.honeypot.HoneypotService
 import de.sparkarmy.service.logging.LogMessages
 import de.sparkarmy.service.persistence.PersistenceService
 import de.sparkarmy.service.ticket.TicketManager
+import de.sparkarmy.service.ticket.TicketMessages
 import de.sparkarmy.service.ticket.TicketService
 import de.sparkarmy.service.ticket.TicketService.MultiPanel
 import de.sparkarmy.service.ticket.TicketService.Panel
@@ -153,6 +155,10 @@ class TicketPanelCommand(
     private fun SlashSubcommandBuilder.multiOptions() {
         designOptions()
         option("dropdown") { description = "Select menu instead of buttons (default: buttons)" }
+        option("layout") {
+            description = "How the panels are shown (default: list), button next to text only with at most 12 panels"
+            usePredefinedChoices = true
+        }
         option("keepMessages") { description = "Keep the single messages of the panels as well (default: no)" }
         customOption("localizationContext")
     }
@@ -440,12 +446,15 @@ class TicketPanelCommand(
         dropdown: Boolean = false,
         keepMessages: Boolean = false,
         color: String? = null,
-        image: String? = null
-    ) = openMultiModal(
+        image: String? = null,
+        layout: MultiPanelLayout = MultiPanelLayout.LIST
+    ) = if (dropdown && layout == MultiPanelLayout.BESIDE) {
+        event.replyLocalizedEphemeral(localizationContext, "ticket.multi_layout_dropdown").queue()
+    } else openMultiModal(
         event, localizationContext, Design(color, image),
         MultiPanel(
             guildId = event.guild.idLong, channelId = channel.idLong, title = title, description = "",
-            dropdown = dropdown, panelIds = emptySet()
+            dropdown = dropdown, layout = layout, panelIds = emptySet()
         ),
         keepMessages
     )
@@ -459,15 +468,27 @@ class TicketPanelCommand(
         dropdown: Boolean? = null,
         keepMessages: Boolean = false,
         color: String? = null,
-        image: String? = null
+        image: String? = null,
+        layout: MultiPanelLayout? = null
     ) {
+        // Added: a menu cannot be next to the texts.
+        if (dropdown == true && layout == MultiPanelLayout.BESIDE) {
+            event.replyLocalizedEphemeral(localizationContext, "ticket.multi_layout_dropdown").queue()
+            return
+        }
         val current = service.findMultiPanel(multiPanel, event.guild.idLong) ?: run {
             event.replyLocalizedEphemeral(localizationContext, "ticket.multi_not_found").queue()
             return
         }
         openMultiModal(
             event, localizationContext, Design(color, image),
-            current.copy(title = title ?: current.title, dropdown = dropdown ?: current.dropdown), keepMessages
+            current.copy(
+                title = title ?: current.title,
+                // Changed: choosing the buttons next to the texts replaces a menu.
+                dropdown = dropdown ?: (current.dropdown && layout != MultiPanelLayout.BESIDE),
+                layout = layout ?: current.layout
+            ),
+            keepMessages
         )
     }
 
@@ -560,6 +581,10 @@ class TicketPanelCommand(
             )
         )
         answer(if (published) "ticket.multi_saved" else "ticket.multi_not_sent", "id" to saved.id)
+        // Added: otherwise it would look as if the layout was ignored.
+        if (saved.layout == MultiPanelLayout.BESIDE && !saved.dropdown && panels.size > TicketMessages.MAX_BESIDE) {
+            answer("ticket.multi_layout_too_many", "max" to TicketMessages.MAX_BESIDE)
+        }
     }
 
     suspend fun multiDelete(

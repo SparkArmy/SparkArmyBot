@@ -7,6 +7,7 @@ import de.sparkarmy.model.honeypot.HoneypotAction
 import de.sparkarmy.model.honeypot.ModerationAction
 import de.sparkarmy.model.feedback.FeedbackCategory
 import de.sparkarmy.model.notification.NotificationPlatform
+import de.sparkarmy.model.ticket.MultiPanelLayout
 import de.sparkarmy.model.ticket.TicketColor
 import de.sparkarmy.model.ticket.TicketMode
 import io.github.freya022.botcommands.api.core.service.annotations.BService
@@ -37,6 +38,12 @@ object EnumResolvers {
     /** Added: private thread or own channel for `/ticket-panel`. */
     @Resolver
     fun ticketModeResolver() = enumResolver<TicketMode>()
+
+    /** Added: how `/ticket-panel multi-create` shows the panels. */
+    @Resolver
+    fun multiPanelLayoutResolver() = enumResolver<MultiPanelLayout>(*MultiPanelLayout.entries.toTypedArray()) {
+        nameFunction { it.displayName }
+    }
 
     /** Added: for `/language`. */
     @Resolver

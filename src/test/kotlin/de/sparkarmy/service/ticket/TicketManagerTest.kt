@@ -1,5 +1,6 @@
 package de.sparkarmy.service.ticket
 
+import de.sparkarmy.model.ticket.MultiPanelLayout
 import de.sparkarmy.model.ticket.TicketColor
 import de.sparkarmy.model.ticket.TicketMode
 import de.sparkarmy.service.language.Texts
@@ -16,8 +17,11 @@ import io.mockk.verify
 import io.mockk.verifyOrder
 import kotlinx.coroutines.runBlocking
 import net.dv8tion.jda.api.Permission
+import net.dv8tion.jda.api.components.Component
 import net.dv8tion.jda.api.components.actionrow.ActionRowChildComponent
 import net.dv8tion.jda.api.components.buttons.Button
+import net.dv8tion.jda.api.components.section.Section
+import net.dv8tion.jda.api.components.textdisplay.TextDisplay
 import net.dv8tion.jda.api.entities.Guild
 import net.dv8tion.jda.api.entities.Member
 import net.dv8tion.jda.api.entities.Message
@@ -313,7 +317,7 @@ class TicketManagerTest {
         TicketMessages.panel(panel, button).toData().toString().let {
             assertTrue(image in it && "\"accent_color\":${0x123456}" in it, it)
         }
-        TicketMessages.multiPanel(multi, listOf(listOf(button))).toData().toString().let {
+        TicketMessages.multiPanel(multi, listOf(panel), listOf(listOf(button))).toData().toString().let {
             assertTrue(image in it && "\"accent_color\":0" in it, it)
         }
         val plain = TicketMessages.panel(panel(), button).toData().toString()
@@ -469,6 +473,102 @@ class TicketManagerTest {
     )
 
     @Test
+    fun `a multi panel tells what each panel is for`() = runBlocking<Unit> {
+        val support = panel().copy(title = "Support", description = "Help with **problems**\nof any kind", options = TicketService.Options(emoji = "🎫"))
+        val report = panel().copy(title = "Report", description = "Tell us about somebody")
+        val button = Button.primary("a", "a")
+        TicketMessages.multiPanel(multi(support, report), listOf(support, report), listOf(listOf(button))).toData().toString().let {
+            assertTrue("**🎫 Support**\\nHelp with **problems**" in it && "**Report**\\nTell us about somebody" in it, it)
+        }
+        assertEquals("Help with problems of any kind", TicketMessages.optionDescription(support))
+        assertEquals(100, TicketMessages.optionDescription(report.copy(description = "a".repeat(300)))!!.length)
+
+        // Only the long one is shortened.
+        val long = report.copy(description = "a".repeat(2000))
+        val list = TicketMessages.panelList(listOf(support, long), 500)!!
+        assertTrue(list.length in 490..500 && support.description in list && list.endsWith("a…"), list)
+        // Without space, only the titles are left, then nothing.
+        assertEquals("**Report**\n\n**Report**", TicketMessages.panelList(listOf(long, long), 40))
+        assertNull(TicketMessages.panelList(listOf(long, long), 10))
+
+        // The largest possible message is still accepted.
+        val largest = List(25) { long.copy(title = "t".repeat(100)) }
+        val full = multi(support).copy(title = "t".repeat(100), description = "d".repeat(2000), imageUrl = "https://example.org/a.png")
+        TicketMessages.multiPanel(full, largest, List(5) { row -> List(5) { Button.primary("$row-$it", "a") } })
+        TicketMessages.multiPanel(full, largest.take(3), listOf(listOf(button)))
+    }
+
+    @Test
+    fun `the buttons of a multi panel can be next to the texts`() = runBlocking<Unit> {
+        val panel = panel()
+        val stored = service.saveMultiPanel(multi(panel).copy(layout = MultiPanelLayout.BESIDE))
+        assertEquals(MultiPanelLayout.BESIDE, service.findMultiPanel(stored.id, GUILD)!!.layout)
+
+        val small = TicketMessages.multiPanel(stored, listOf(panel, panel), emptyList(), List(2) { Button.primary("b$it", "open") })
+        val sections = small.components.single().asContainer().components.filterIsInstance<Section>()
+        assertEquals(listOf("b0", "b1"), sections.map { it.accessory.asButton().customId })
+        assertTrue("**Support**\\ntext" in small.toData().toString())
+
+        // The largest possible message, which must not exceed the limits of Discord.
+        val emoji = TicketService.Options(emoji = "<a:${"e".repeat(32)}:1234567890123456789>")
+        val largest = List(TicketMessages.MAX_BESIDE) {
+            panel.copy(title = "t".repeat(100), description = "a".repeat(2000), options = emoji)
+        }
+        val full = stored.copy(title = "t".repeat(100), description = "d".repeat(2000), imageUrl = "https://example.org/a.png")
+        val message = TicketMessages.multiPanel(full, largest, emptyList(), largest.indices.map { Button.primary("b$it", "open") })
+        assertEquals(40, message.componentTree.findAll(Component::class.java).size)
+        assertTrue(message.componentTree.findAll(TextDisplay::class.java).sumOf { it.content.length } <= 4000)
+    }
+
+    @Test
+    fun `the texts of a multi panel can be side by side`() = runBlocking<Unit> {
+        val panel = panel().copy(options = TicketService.Options(emoji = "🎫"))
+        val multi = multi(panel).copy(layout = MultiPanelLayout.COLUMNS, accentColor = 0x123456, imageUrl = "https://example.org/a.png")
+        val rows = List(5) { row -> List(5) { Button.primary("$row-$it", "a") } }
+        val message = TicketMessages.multiPanel(multi, listOf(panel, panel), rows.take(1))
+        assertFalse(message.isUsingComponentsV2)
+        val embed = message.embeds.single()
+        assertEquals(listOf("🎫 Support" to "text", "🎫 Support" to "text"), embed.fields.map { it.name to it.value })
+        assertTrue(embed.fields.all { it.isInline })
+        assertEquals(0x123456, embed.toData().getInt("color"))
+        assertEquals("https://example.org/a.png", embed.image!!.url)
+
+        // The largest possible message, which must not exceed the limits of Discord.
+        val emoji = TicketService.Options(emoji = "<a:${"e".repeat(32)}:1234567890123456789>")
+        val full = multi.copy(title = "t".repeat(100), description = "d".repeat(2000), imageUrl = "https://example.org/" + "a".repeat(2020))
+        for (count in listOf(2, 10, 25)) {
+            val largest = List(count) { panel.copy(title = "t".repeat(100), description = "a".repeat(2000), options = emoji) }
+            val fields = TicketMessages.multiPanel(full, largest, rows).embeds.single().also { assertTrue(it.isSendable) }.fields
+            assertEquals(count, fields.size)
+        }
+    }
+
+    @Test
+    fun `a multi panel is posted again if its kind of message changes`() = runBlocking<Unit> {
+        postedMessage(61L)
+        val refused = mockk<MessageEditAction> {
+            every { setAllowedMentions(any()) } returns this
+            every { submit(true) } returns CompletableFuture.failedFuture(
+                mockk<ErrorResponseException>(relaxed = true) { every { errorResponse } returns ErrorResponse.INVALID_FORM_BODY }
+            )
+        }
+        every { panelChannel.editMessageById(60L, any<MessageEditData>()) } returns refused
+        val deletion = mockk<AuditableRestAction<Void>> { every { submit(true) } returns CompletableFuture.completedFuture(null) }
+        every { panelChannel.deleteMessageById(60L) } returns deletion
+        val panel = panel()
+        val rows = listOf(listOf(Button.primary("a", "a")))
+
+        // With the same kind, something else is wrong and the message stays.
+        val stored = service.saveMultiPanel(multi(panel).copy(messageId = 60L))
+        assertFalse(manager.publishMultiPanel(guild, stored, listOf(panel), rows))
+        verify(exactly = 0) { panelChannel.deleteMessageById(any<Long>()) }
+
+        assertTrue(manager.publishMultiPanel(guild, stored.copy(layout = MultiPanelLayout.COLUMNS), listOf(panel), rows))
+        assertEquals(61L, service.findMultiPanel(stored.id, GUILD)!!.messageId)
+        verify(exactly = 1) { panelChannel.deleteMessageById(60L) }
+    }
+
+    @Test
     fun `a multi panel is posted once, then changed`() = runBlocking<Unit> {
         postedMessage(50L)
         val edited = slot<MessageEditData>()
@@ -480,12 +580,12 @@ class TicketManagerTest {
         val saved = service.saveMultiPanel(multi(panel(), panel()))
         val rows = List(7) { Button.primary("id$it", "label$it") }.chunked(5)
 
-        assertTrue(manager.publishMultiPanel(guild, saved, rows))
+        assertTrue(manager.publishMultiPanel(guild, saved, emptyList(), rows))
         val stored = service.findMultiPanel(saved.id, GUILD)!!
         assertEquals(saved.copy(messageId = 50L), stored)
         assertNull(service.findMultiPanel(saved.id, GUILD + 1))
 
-        assertTrue(manager.publishMultiPanel(guild, stored.copy(title = "New"), rows))
+        assertTrue(manager.publishMultiPanel(guild, stored.copy(title = "New"), emptyList(), rows))
         verify(exactly = 1) { panelChannel.sendMessage(any<MessageCreateData>()) }
         val json = edited.captured.toData().toString()
         assertTrue("New" in json && "label0" in json && "label6" in json)

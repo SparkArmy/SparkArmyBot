@@ -7,6 +7,7 @@ import de.sparkarmy.database.entity.TicketPanelEntity
 import de.sparkarmy.database.table.TicketMultiPanels
 import de.sparkarmy.database.table.TicketPanels
 import de.sparkarmy.database.table.Tickets
+import de.sparkarmy.model.ticket.MultiPanelLayout
 import de.sparkarmy.model.ticket.TicketColor
 import de.sparkarmy.model.ticket.TicketMode
 import io.github.freya022.botcommands.api.core.service.annotations.BService
@@ -79,6 +80,8 @@ class TicketService(private val dbContext: DBContext) {
         val title: String,
         val description: String,
         val dropdown: Boolean = false,
+        /** Added: a [dropdown] always uses the list. */
+        val layout: MultiPanelLayout = MultiPanelLayout.LIST,
         /** Added: 0xRRGGBB, null for the default color. */
         val accentColor: Int? = null,
         /** Added: shown below the text. */
@@ -147,6 +150,7 @@ class TicketService(private val dbContext: DBContext) {
         row.title = multi.title
         row.description = multi.description
         row.dropdown = multi.dropdown
+        row.layout = multi.layout.ordinal
         row.accentColor = multi.accentColor
         row.imageUrl = multi.imageUrl
         row.panelIds = join(multi.panelIds)
@@ -345,6 +349,7 @@ class TicketService(private val dbContext: DBContext) {
         title = title,
         description = description,
         dropdown = dropdown,
+        layout = MultiPanelLayout.entries[layout],
         accentColor = accentColor,
         imageUrl = imageUrl,
         panelIds = split(panelIds)

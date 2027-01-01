@@ -263,6 +263,8 @@ fun testDb(): DBContext {
                     tkm_title VARCHAR(100) NOT NULL,
                     tkm_description VARCHAR(2000) NOT NULL,
                     tkm_dropdown BOOLEAN NOT NULL DEFAULT FALSE,
+                    -- Added: as in V0.12.1.0.
+                    tkm_layout INTEGER NOT NULL DEFAULT 0,
                     tkm_panel_ids TEXT NOT NULL
                 )
             """.trimIndent())

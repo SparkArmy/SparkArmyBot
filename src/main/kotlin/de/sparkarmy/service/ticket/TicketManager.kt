@@ -18,6 +18,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.future.asDeferred
 import net.dv8tion.jda.api.Permission
 import net.dv8tion.jda.api.components.actionrow.ActionRowChildComponent
+import net.dv8tion.jda.api.components.buttons.Button
 import net.dv8tion.jda.api.entities.Guild
 import net.dv8tion.jda.api.entities.Member
 import net.dv8tion.jda.api.entities.Message
@@ -175,13 +176,16 @@ class TicketManager(
         }
     }
 
-    /** Returns false if the message was deleted. */
+    /**
+     * Returns false if the message has to be posted again, because it was deleted.
+     * Changed: also if it has components v2 and [message] has not, as Discord does not allow that change.
+     */
     private suspend fun editMessage(channel: TextChannel, id: Long, message: MessageCreateData): Boolean = try {
         channel.editMessageById(id, MessageEditData.fromCreateData(message))
             .setAllowedMentions(emptyList<Message.MentionType>()).await()
         true
     } catch (e: ErrorResponseException) {
-        if (e.errorResponse != ErrorResponse.UNKNOWN_MESSAGE) throw e
+        if (e.errorResponse != ErrorResponse.UNKNOWN_MESSAGE && message.isUsingComponentsV2) throw e
         false
     }
 
@@ -207,13 +211,18 @@ class TicketManager(
     }
 
     /** Added: like [publishPanel]. [rows] are the buttons or the select menu. */
-    suspend fun publishMultiPanel(guild: Guild, multi: MultiPanel, rows: List<List<ActionRowChildComponent>>): Boolean {
+    suspend fun publishMultiPanel(
+        guild: Guild, multi: MultiPanel, panels: List<Panel>, rows: List<List<ActionRowChildComponent>>,
+        besideButtons: List<Button> = emptyList()
+    ): Boolean {
         val channel = guild.getTextChannelById(multi.channelId) ?: return false
-        val message = TicketMessages.multiPanel(multi, rows)
+        val message = TicketMessages.multiPanel(multi, panels, rows, besideButtons)
         return try {
             if (multi.messageId == null || !editMessage(channel, multi.messageId, message)) {
                 val sent = channel.sendMessage(message).setAllowedMentions(emptyList<Message.MentionType>()).await()
                 service.saveMultiPanel(multi.copy(messageId = sent.idLong))
+                // Added: it still exists if only its kind could not be changed.
+                if (multi.messageId != null) deleteMessage(guild, multi.channelId, multi.messageId)
             }
             true
         } catch (e: Exception) {

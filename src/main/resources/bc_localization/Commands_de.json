@@ -745,6 +745,20 @@
         },
         "image": {
           "description": "Link zu einem Bild unter dem Text, - entfernt es"
+        },
+        "layout": {
+          "description": "Anordnung der Panels (Standard: Liste), Button neben Text nur bis 12 Panels",
+          "choices": {
+            "list": {
+              "name": "Liste"
+            },
+            "button_next_to_text": {
+              "name": "Button neben Text"
+            },
+            "texts_side_by_side": {
+              "name": "Texte nebeneinander"
+            }
+          }
         }
       }
     },
@@ -768,6 +782,20 @@
         },
         "image": {
           "description": "Link zu einem Bild unter dem Text, - entfernt es"
+        },
+        "layout": {
+          "description": "Anordnung der Panels (Standard: Liste), Button neben Text nur bis 12 Panels",
+          "choices": {
+            "list": {
+              "name": "Liste"
+            },
+            "button_next_to_text": {
+              "name": "Button neben Text"
+            },
+            "texts_side_by_side": {
+              "name": "Texte nebeneinander"
+            }
+          }
         }
       }
     },

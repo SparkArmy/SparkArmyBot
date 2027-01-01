@@ -87,6 +87,8 @@ class CommandLocalizationTest {
             "punishment forgive type" to moderationActionResolver(),
             "ticket-panel create mode" to ticketModeResolver(),
             "ticket-panel edit mode" to ticketModeResolver(),
+            "ticket-panel multi-create layout" to multiPanelLayoutResolver(),
+            "ticket-panel multi-edit layout" to multiPanelLayoutResolver(),
             "ticket-settings general color" to ticketColorResolver()
         ).mapValues { it.value as SlashParameterResolver<*, *> }
     }

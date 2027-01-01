@@ -252,6 +252,8 @@
     "multi_panels": "Panels in dieser Nachricht",
     "multi_too_few": "Ein Multi-Panel braucht mindestens zwei vorhandene Panels. Erstelle sie zuerst mit `/ticket-panel create`.",
     "multi_cannot_send": "Ich kann in diesem Kanal keine Nachrichten senden.",
+    "multi_layout_dropdown": "Ein Auswahlmenü kann nicht neben den Texten stehen. Nimm entweder `dropdown` oder „Button neben Text“.",
+    "multi_layout_too_many": "Buttons neben den Texten gehen nur mit höchstens {max} Panels. Dieses Multi-Panel zeigt deshalb die Liste.",
     "multi_saved": "Multi-Panel #{id} gespeichert.",
     "multi_not_sent": "Multi-Panel #{id} ist gespeichert, aber ich konnte die Nachricht nicht senden. Prüfe meine Rechte im Kanal und speichere es mit `/ticket-panel multi-edit` noch einmal.",
     "multi_not_found": "Dieses Multi-Panel gibt es nicht. Die Nummern zeigt `/ticket-panel list`.",

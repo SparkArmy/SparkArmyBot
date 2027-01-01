@@ -46,6 +46,8 @@ object TicketMultiPanels : IdTable<Long>("table_ticket_multi_panel") {
     val title = varchar("tkm_title", 100)
     val description = varchar("tkm_description", 2000)
     val dropdown = bool("tkm_dropdown").default(false)
+    // Added: see V0.12.1.0.
+    val layout = integer("tkm_layout").default(0)
     val panelIds = text("tkm_panel_ids")
     // Added: see V0.11.6.0.
     val accentColor = integer("tkm_accent_color").nullable()

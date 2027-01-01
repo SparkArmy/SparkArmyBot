@@ -49,6 +49,7 @@ class TicketMultiPanelEntity(id: EntityID<Long>) : LongEntity(id) {
     var title by TicketMultiPanels.title
     var description by TicketMultiPanels.description
     var dropdown by TicketMultiPanels.dropdown
+    var layout by TicketMultiPanels.layout
     var panelIds by TicketMultiPanels.panelIds
     var accentColor by TicketMultiPanels.accentColor
     var imageUrl by TicketMultiPanels.imageUrl

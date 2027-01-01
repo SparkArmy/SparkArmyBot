@@ -252,6 +252,8 @@
     "multi_panels": "Panels in this message",
     "multi_too_few": "A multi panel needs at least two existing panels. Create them first with `/ticket-panel create`.",
     "multi_cannot_send": "I cannot send messages in that channel.",
+    "multi_layout_dropdown": "A select menu cannot be next to the texts. Use either `dropdown` or \"Button next to text\".",
+    "multi_layout_too_many": "Buttons next to the texts are only possible with at most {max} panels. This multi panel therefore shows the list.",
     "multi_saved": "Multi panel #{id} saved.",
     "multi_not_sent": "Multi panel #{id} is saved, but I could not send its message. Check my permissions in the channel and save it again with `/ticket-panel multi-edit`.",
     "multi_not_found": "There is no such multi panel. `/ticket-panel list` shows the numbers.",

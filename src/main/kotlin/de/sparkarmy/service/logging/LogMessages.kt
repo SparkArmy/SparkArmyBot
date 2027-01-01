@@ -327,7 +327,9 @@ object LogMessages {
         MEMBER_ADDED("Person zum Ticket hinzugefügt", BLUE),
         MEMBER_REMOVED("Person aus dem Ticket entfernt", GREY),
         CLOSED("Ticket geschlossen", ORANGE),
-        REOPENED("Ticket wieder geöffnet", GREEN)
+        REOPENED("Ticket wieder geöffnet", GREEN),
+        // Added: the opener answered how satisfied they were.
+        RATED("Ticket bewertet", BLUE)
     }
 
     /** Added: [targetId] is whoever the ticket was assigned to, or who was added or removed. */
@@ -337,17 +339,20 @@ object LogMessages {
         panelTitle: String,
         channelId: Long?,
         openerId: Long?,
-        userId: Long,
+        // Changed: null if the bot closed the ticket on its own.
+        userId: Long?,
         targetId: Long?,
-        reason: String?
+        reason: String?,
+        stars: Int? = null
     ): MessageCreateData = message(
         event.title, event.color,
         "Ticket" to "#$ticketId",
         "Panel" to userText(panelTitle),
         "Kanal" to channelId?.let { "<#$it>" },
         "Erstellt von" to openerId?.let(::user),
-        "Ausgeführt von" to user(userId),
+        "Ausgeführt von" to (userId?.let(::user) ?: "Automatisch"),
         "Betrifft" to targetId?.let(::user),
+        "Bewertung" to stars?.let { "⭐".repeat(it) + " ($it von 5)" },
         "Grund" to reason?.let { userText(it) },
         "Zeit" to time(Instant.now()),
         footer = "-# Wieder öffnen: `/ticket reopen` mit der Nummer $ticketId".takeIf { event == TicketEvent.CLOSED }

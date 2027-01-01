@@ -2,14 +2,12 @@ package de.sparkarmy.jda.interaction.slash.admin
 
 import de.sparkarmy.database.entity.Guild
 import de.sparkarmy.database.table.Guilds
-import de.sparkarmy.jda.interaction.slash.ticket.TICKET_MENU
-import de.sparkarmy.jda.interaction.slash.ticket.TICKET_OPEN
+import de.sparkarmy.jda.interaction.slash.ticket.TicketPanelPublisher
 import de.sparkarmy.model.GuildFeature
 import de.sparkarmy.model.ticket.TicketMode
 import de.sparkarmy.service.logging.LogMessages
 import de.sparkarmy.service.persistence.PersistenceService
 import de.sparkarmy.service.ticket.TicketManager
-import de.sparkarmy.service.ticket.TicketMessages
 import de.sparkarmy.service.ticket.TicketService
 import de.sparkarmy.service.ticket.TicketService.MultiPanel
 import de.sparkarmy.service.ticket.TicketService.Panel
@@ -20,8 +18,6 @@ import io.github.freya022.botcommands.api.commands.application.provider.GuildApp
 import io.github.freya022.botcommands.api.commands.application.provider.GuildApplicationCommandProvider
 import io.github.freya022.botcommands.api.commands.application.slash.GuildSlashEvent
 import io.github.freya022.botcommands.api.commands.application.slash.builder.SlashSubcommandBuilder
-import io.github.freya022.botcommands.api.components.Buttons
-import io.github.freya022.botcommands.api.components.SelectMenus
 import io.github.freya022.botcommands.api.core.service.annotations.BService
 import io.github.freya022.botcommands.api.localization.annotations.LocalizationBundle
 import io.github.freya022.botcommands.api.localization.context.AppLocalizationContext
@@ -34,7 +30,6 @@ import io.github.freya022.botcommands.api.modals.annotations.ModalHandler
 import io.github.freya022.botcommands.api.modals.annotations.ModalInput
 import io.github.freya022.botcommands.api.modals.create
 import net.dv8tion.jda.api.Permission
-import net.dv8tion.jda.api.components.actionrow.ActionRowChildComponent
 import net.dv8tion.jda.api.components.selections.EntitySelectMenu
 import net.dv8tion.jda.api.components.selections.SelectOption
 import net.dv8tion.jda.api.components.selections.StringSelectMenu
@@ -62,9 +57,8 @@ class TicketPanelCommand(
     private val service: TicketService,
     private val ticketManager: TicketManager,
     private val persistenceService: PersistenceService,
-    private val buttons: Buttons,
-    // Added: for multi panels.
-    private val selectMenus: SelectMenus,
+    // Changed: creates the buttons, shared with /ticket-settings.
+    private val publisher: TicketPanelPublisher,
     private val modals: Modals
 ) : GuildApplicationCommandProvider {
 
@@ -282,7 +276,14 @@ class TicketPanelCommand(
         // The permission may be gone since the modal was opened.
         if (event.member?.hasPermission(Permission.ADMINISTRATOR) != true) return answer("ticket.permission_denied")
 
+        val old = if (draft.id == 0L) null else {
+            // Otherwise a panel deleted in the meantime would come back.
+            service.findPanel(draft.id, guild.idLong) ?: return answer("ticket.panel_not_found")
+        }
         val panel = draft.copy(
+            // Added: both may have been changed by other commands since the modal was opened.
+            messageId = old?.messageId,
+            options = old?.options ?: draft.options,
             description = description.trim(),
             buttonLabel = button.trim(),
             welcome = welcome?.trim()?.ifEmpty { null },
@@ -295,19 +296,9 @@ class TicketPanelCommand(
         }
         ticketManager.checkPanel(guild, panel)?.let { return answer(it.key) }
 
-        val old = if (panel.id == 0L) null else {
-            // Otherwise a panel deleted in the meantime would come back.
-            service.findPanel(panel.id, guild.idLong) ?: return answer("ticket.panel_not_found")
-        }
         persistenceService.ensureGuild(guild.idLong)
         val saved = service.savePanel(panel)
-        val openButton = buttons.primary(saved.buttonLabel).persistent {
-            bindTo(TICKET_OPEN, saved.id)
-            noTimeout()
-        }
-        val published = ticketManager.publishPanel(guild, saved, openButton)
-        // Added: its button or title may have changed.
-        multiPanelsWith(saved).forEach { publish(guild, it) }
+        val published = publisher.publish(guild, saved)
 
         ticketManager.postLog(
             guild,
@@ -346,12 +337,12 @@ class TicketPanelCommand(
         val found = service.findPanel(panel, event.guild.idLong)
         if (found != null) {
             // Added: multi panels lose the button, and disappear with their last one.
-            val multiPanels = multiPanelsWith(found)
+            val multiPanels = publisher.multiPanelsWith(found)
             ticketManager.deletePanel(event.guild, found)
             for (multi in multiPanels) {
                 val rest = multi.panelIds - found.id
                 if (rest.isEmpty()) ticketManager.deleteMultiPanel(event.guild, multi)
-                else publish(event.guild, service.saveMultiPanel(multi.copy(panelIds = rest)))
+                else publisher.publish(event.guild, service.saveMultiPanel(multi.copy(panelIds = rest)))
             }
             ticketManager.postLog(
                 event.guild,
@@ -390,32 +381,6 @@ class TicketPanelCommand(
     }
 
     // Added: multi panels.
-
-    private suspend fun multiPanelsWith(panel: Panel) =
-        service.listMultiPanels(panel.guildId).filter { panel.id in it.panelIds }
-
-    /** Creates the buttons or the menu and updates the message of [multi]. */
-    private suspend fun publish(guild: net.dv8tion.jda.api.entities.Guild, multi: MultiPanel): Boolean {
-        val panels = service.listPanels(guild.idLong).filter { it.id in multi.panelIds }
-        if (panels.isEmpty()) return false
-        val rows: List<List<ActionRowChildComponent>> = if (multi.dropdown) {
-            listOf(listOf(selectMenus.stringSelectMenu().persistent {
-                panels.forEach { addOption(it.title, it.id.toString()) }
-                // German like the other messages everyone can see.
-                setPlaceholder("Worum geht es?")
-                bindTo(TICKET_MENU)
-                noTimeout()
-            }))
-        } else {
-            panels.zip(TicketMessages.buttonLabels(panels)) { panel, label ->
-                buttons.primary(label).persistent {
-                    bindTo(TICKET_OPEN, panel.id)
-                    noTimeout()
-                }
-            }.chunked(MAX_ROW_BUTTONS)
-        }
-        return ticketManager.publishMultiPanel(guild, multi, rows)
-    }
 
     /** What the modal needs besides its own fields. */
     data class PendingMultiPanel(val multi: MultiPanel, val keepMessages: Boolean)
@@ -526,7 +491,7 @@ class TicketPanelCommand(
                 panelIds = panels.mapTo(linkedSetOf()) { it.id }
             )
         )
-        val published = publish(guild, saved)
+        val published = publisher.publish(guild, saved)
         // Only once they can be opened through the new message.
         if (published && !pending.keepMessages) {
             panels.filter { it.id !in old?.panelIds.orEmpty() }.forEach { ticketManager.hidePanel(guild, it) }
@@ -564,10 +529,9 @@ class TicketPanelCommand(
     }
 
     private companion object {
-        /** Added: options of a select menu, and five rows of buttons. Limits of Discord. */
+        /** Added: options of a select menu, limit of Discord. */
         const val MAX_MULTI_PANELS = 25
         const val MIN_MULTI_PANELS = 2
-        const val MAX_ROW_BUTTONS = 5
 
         // As in V0.5.0.0.
         const val MAX_TITLE_LENGTH = 100

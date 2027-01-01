@@ -26,8 +26,12 @@ import net.dv8tion.jda.api.entities.channel.concrete.ThreadChannel
 import net.dv8tion.jda.api.entities.channel.middleman.GuildMessageChannel
 import net.dv8tion.jda.api.exceptions.ErrorResponseException
 import net.dv8tion.jda.api.requests.ErrorResponse
+import net.dv8tion.jda.api.utils.TimeUtil
 import net.dv8tion.jda.api.utils.messages.MessageCreateData
 import net.dv8tion.jda.api.utils.messages.MessageEditData
+import java.time.Duration
+import java.time.Instant
+import java.time.ZoneId
 import java.util.concurrent.ConcurrentHashMap
 
 private val logger = KotlinLogging.logger {}
@@ -50,6 +54,9 @@ class TicketManager(
         TEAM_CHANNEL("ticket.team_channel_unusable"),
         OPENER_CANNOT_WRITE("ticket.opener_cannot_write"),
         ALREADY_OPEN("ticket.already_open"),
+        LIMIT_REACHED("ticket.limit_reached"),
+        ROLE_NOT_ALLOWED("ticket.role_not_allowed"),
+        OUTSIDE_HOURS("ticket.outside_hours"),
         NOT_TEAM("ticket.not_team"),
         TARGET_NOT_TEAM("ticket.target_not_team"),
         TARGET_CANNOT_SEE("ticket.target_cannot_see"),
@@ -64,17 +71,46 @@ class TicketManager(
         FAILED("ticket.failed")
     }
 
-    /** [problem] is null if it worked. [channelId] is also set for [Problem.ALREADY_OPEN]. */
-    data class OpenResult(val problem: Problem?, val channelId: Long? = null)
+    /**
+     * [problem] is null if it worked. [channelId] is also set for [Problem.ALREADY_OPEN], and [opensAt]
+     * (in seconds) for [Problem.OUTSIDE_HOURS].
+     */
+    data class OpenResult(val problem: Problem?, val channelId: Long? = null, val opensAt: Long? = null)
+
+    /** Added: the message a ticket was opened from. [attachments] are links. */
+    data class Source(val authorId: Long, val url: String, val content: String, val attachments: List<String>)
 
     /** Creates the buttons, which only work with the framework and therefore cannot be tested. */
     interface Buttons {
         suspend fun ticket(ticketId: Long): List<ActionRowChildComponent>
         suspend fun join(ticketId: Long): ActionRowChildComponent
+        suspend fun rating(ticketId: Long): List<ActionRowChildComponent>
     }
 
     // Panel and user of tickets being opened, so clicking twice does not open two.
     private val opening = ConcurrentHashMap.newKeySet<Pair<Long, Long>>()
+
+    /** Added: replaced in tests. */
+    internal var now: () -> Instant = Instant::now
+
+    /** Added: why [member] may not open tickets of [panel] right now, or null. */
+    fun checkOpener(panel: Panel, member: Member): OpenResult? {
+        val options = panel.options
+        val roles = member.roles.map { it.idLong }
+        if (roles.any { it in options.deniedRoleIds }) return OpenResult(Problem.ROLE_NOT_ALLOWED)
+        if (options.allowedRoleIds.isNotEmpty() && roles.none { it in options.allowedRoleIds }) {
+            return OpenResult(Problem.ROLE_NOT_ALLOWED)
+        }
+        val opensAt = if (options.blockOutsideHours) opensAt(panel) else null
+        return opensAt?.let { OpenResult(Problem.OUTSIDE_HOURS, opensAt = it) }
+    }
+
+    /** Added: when the team is back in seconds, or null if it is there now. */
+    private fun opensAt(panel: Panel): Long? {
+        val hours = panel.options.hours ?: return null
+        val time = now().atZone(ZoneId.of(panel.options.timezone))
+        return if (hours.isOpen(time)) null else hours.nextOpening(time).toEpochSecond()
+    }
 
     /** Checks if tickets of [panel] can be opened, to tell admins before they save it. */
     fun checkPanel(guild: Guild, panel: Panel): Problem? {
@@ -189,14 +225,20 @@ class TicketManager(
         panel: Panel,
         opener: Member,
         answers: List<Pair<String, String>>,
-        buttons: Buttons
+        buttons: Buttons,
+        source: Source? = null
     ): OpenResult {
         val key = panel.id to opener.idLong
         if (!opening.add(key)) return OpenResult(Problem.ALREADY_OPEN)
         try {
             // Tickets whose channel is gone or whose thread was archived for inactivity do not count.
-            service.findOpen(panel.id, opener.idLong).firstOrNull { cachedChannel(guild, it) != null }
-                ?.let { return OpenResult(Problem.ALREADY_OPEN, it.channelId) }
+            // Changed: the panel sets how many are allowed.
+            val open = service.findOpen(panel.id, opener.idLong).filter { cachedChannel(guild, it) != null }
+            if (open.size >= panel.options.maxOpen) {
+                return if (open.size == 1) OpenResult(Problem.ALREADY_OPEN, open.single().channelId)
+                else OpenResult(Problem.LIMIT_REACHED)
+            }
+            checkOpener(panel, opener)?.let { return it }
 
             // The permissions may have changed since the panel was set up.
             checkPanel(guild, panel)?.let { return OpenResult(it) }
@@ -217,7 +259,7 @@ class TicketManager(
             val ticket = try {
                 channel = createChannel(guild, panel, panelChannel, created, opener)
                 service.setChannel(created.id, channel.idLong)
-                created.copy(channelId = channel.idLong).also { greet(channel, panel, it, answers, buttons) }
+                created.copy(channelId = channel.idLong).also { greet(channel, panel, it, answers, buttons, source) }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 logger.warn { "Failed to open a ticket of panel ${panel.id} in guild ${guild.idLong}: $e" }
@@ -263,7 +305,8 @@ class TicketManager(
     }
 
     private suspend fun greet(
-        channel: GuildMessageChannel, panel: Panel, ticket: Ticket, answers: List<Pair<String, String>>, buttons: Buttons
+        channel: GuildMessageChannel, panel: Panel, ticket: Ticket, answers: List<Pair<String, String>>, buttons: Buttons,
+        source: Source?
     ) {
         val pingRoles = ticket.mode == TicketMode.CHANNEL || panel.teamChannelId == null
         val message = TicketMessages.opened(ticket, panel.welcome, pingRoles, buttons.ticket(ticket.id))
@@ -272,7 +315,9 @@ class TicketManager(
             .mentionUsers(ticket.openerId!!)
             .mentionRoles(*(if (pingRoles) ticket.teamRoleIds else emptySet()).toLongArray())
             .await()
+        if (source != null) say(channel, TicketMessages.source(source))
         if (answers.isNotEmpty()) say(channel, TicketMessages.answers(answers))
+        opensAt(panel)?.let { say(channel, TicketMessages.outsideHours(it)) }
     }
 
     private suspend fun discard(channel: GuildMessageChannel?) {
@@ -419,6 +464,74 @@ class TicketManager(
         return null
     }
 
+    /** Added: closes and locks [ticket] without anybody asking for it. Returns false if it was closed already. */
+    suspend fun closeAutomatically(guild: Guild, ticket: Ticket, reason: String): Boolean {
+        if (!service.close(ticket.id, null, reason)) return false
+        postLog(guild, ticket, TicketEvent.CLOSED, null, reason = reason)
+        try {
+            cachedChannel(guild, ticket)?.let {
+                say(it, TicketMessages.notice("Das Ticket wurde automatisch geschlossen.\n**Grund:** $reason"))
+            }
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            logger.warn { "Failed to announce that ticket ${ticket.id} was closed: $e" }
+        }
+        lock(guild, ticket)
+        return true
+    }
+
+    /**
+     * Added: warns the opener of a ticket who did not answer the team for the time set in [panel], and
+     * closes it a day later. Returns true if it was closed. Discord errors are thrown.
+     *
+     * Nothing happens while the opener waits for the team, however long that takes.
+     */
+    suspend fun closeIfInactive(guild: Guild, ticket: Ticket, panel: Panel): Boolean {
+        val openerId = ticket.openerId ?: return false
+        val channel = cachedChannel(guild, ticket) ?: return false
+        val latestId = channel.latestMessageIdLong
+        if (latestId == 0L) return false
+        val age = Duration.between(TimeUtil.getTimeCreated(latestId).toInstant(), now())
+
+        // Any message after the warning starts all over again.
+        if (ticket.warningMessageId == latestId) {
+            return age >= WARNING_PERIOD && closeAutomatically(guild, ticket, "Keine Antwort")
+        }
+        val days = if (ticket.mode == TicketMode.THREAD) minOf(panel.options.closeAfterDays, MAX_THREAD_DAYS)
+        else panel.options.closeAfterDays
+        if (age < Duration.ofDays(days.toLong())) return false
+
+        // Messages of the bot are no answer, e.g. that somebody took over the ticket.
+        val lastAuthor = channel.history.retrievePast(MAX_HISTORY).await()
+            .firstOrNull { !it.author.isBot && !it.isWebhookMessage && !it.type.isSystem }?.author?.idLong
+        if (lastAuthor == null || lastAuthor == openerId) return false
+
+        val warning = channel.sendMessage(TicketMessages.closeWarning(ticket))
+            .setAllowedMentions(emptyList<Message.MentionType>())
+            .mentionUsers(openerId)
+            .await()
+        service.setWarning(ticket.id, warning.idLong)
+        return false
+    }
+
+    /** Added: asks the opener of a closed ticket for a rating by DM, if the panel wants that. */
+    suspend fun askForRating(guild: Guild, ticket: Ticket, buttons: Buttons) {
+        val openerId = ticket.openerId ?: return
+        val panel = ticket.panelId?.let { service.findPanel(it, guild.idLong) } ?: return
+        if (!panel.options.rating) return
+        try {
+            guild.jda.retrieveUserById(openerId).await().openPrivateChannel().await()
+                .sendMessage(TicketMessages.ratingRequest(guild.name, ticket, buttons.rating(ticket.id)))
+                .await()
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            logger.debug { "The opener of ticket ${ticket.id} cannot be asked for a rating: $e" }
+        }
+    }
+
+    suspend fun postRating(guild: Guild, ticket: Ticket, stars: Int) =
+        postLog(guild, ticket, TicketEvent.RATED, ticket.openerId, stars = stars)
+
     /** Locks a closed ticket, and archives it if it is a thread. Returns false if that failed. */
     suspend fun lock(guild: Guild, ticket: Ticket): Boolean = try {
         when (val channel = cachedChannel(guild, ticket)) {
@@ -483,8 +596,12 @@ class TicketManager(
     }
 
     private suspend fun postLog(
-        guild: Guild, ticket: Ticket, event: TicketEvent, userId: Long, targetId: Long? = null, reason: String? = null
-    ) = postLog(guild, LogMessages.ticket(event, ticket.id, ticket.panelTitle, ticket.channelId, ticket.openerId, userId, targetId, reason))
+        guild: Guild, ticket: Ticket, event: TicketEvent, userId: Long?, targetId: Long? = null, reason: String? = null,
+        stars: Int? = null
+    ) = postLog(
+        guild,
+        LogMessages.ticket(event, ticket.id, ticket.panelTitle, ticket.channelId, ticket.openerId, userId, targetId, reason, stars)
+    )
 
     /** There is no fallback channel, tickets must not show up in public. */
     suspend fun postLog(guild: Guild, message: MessageCreateData) {
@@ -503,6 +620,13 @@ class TicketManager(
     companion object {
         /** Discord returns 100 per request, newest first. */
         private const val MAX_ARCHIVED_THREADS = 1000
+
+        /** Added: Discord archives threads after 7 days, and the warning has to come before that. */
+        const val MAX_THREAD_DAYS = 6
+
+        /** Added: time to answer after the warning. */
+        private val WARNING_PERIOD = Duration.ofDays(1)
+        private const val MAX_HISTORY = 50
 
         /** Limit of Discord. */
         private const val MAX_CATEGORY_CHANNELS = 50

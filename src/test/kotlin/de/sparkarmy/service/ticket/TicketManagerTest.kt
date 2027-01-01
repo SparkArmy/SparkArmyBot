@@ -1,5 +1,6 @@
 package de.sparkarmy.service.ticket
 
+import de.sparkarmy.model.ticket.TicketColor
 import de.sparkarmy.model.ticket.TicketMode
 import de.sparkarmy.service.logging.LogMessageSender
 import de.sparkarmy.service.logging.LoggingService
@@ -19,13 +20,17 @@ import net.dv8tion.jda.api.components.buttons.Button
 import net.dv8tion.jda.api.entities.Guild
 import net.dv8tion.jda.api.entities.Member
 import net.dv8tion.jda.api.entities.Message
+import net.dv8tion.jda.api.entities.MessageType
 import net.dv8tion.jda.api.entities.PermissionOverride
 import net.dv8tion.jda.api.entities.Role
+import net.dv8tion.jda.api.entities.User
+import net.dv8tion.jda.api.entities.channel.concrete.PrivateChannel
 import net.dv8tion.jda.api.entities.channel.concrete.TextChannel
 import net.dv8tion.jda.api.entities.channel.concrete.ThreadChannel
 import net.dv8tion.jda.api.entities.channel.middleman.GuildMessageChannel
 import net.dv8tion.jda.api.managers.channel.concrete.ThreadChannelManager
 import net.dv8tion.jda.api.requests.RestAction
+import net.dv8tion.jda.api.requests.restaction.CacheRestAction
 import net.dv8tion.jda.api.requests.restaction.AuditableRestAction
 import net.dv8tion.jda.api.requests.restaction.MessageCreateAction
 import net.dv8tion.jda.api.requests.restaction.PermissionOverrideAction
@@ -33,6 +38,7 @@ import net.dv8tion.jda.api.requests.restaction.ThreadChannelAction
 import net.dv8tion.jda.api.exceptions.ErrorResponseException
 import net.dv8tion.jda.api.requests.ErrorResponse
 import net.dv8tion.jda.api.requests.restaction.MessageEditAction
+import net.dv8tion.jda.api.utils.TimeUtil
 import net.dv8tion.jda.api.utils.messages.MessageCreateData
 import net.dv8tion.jda.api.utils.messages.MessageEditData
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -40,6 +46,8 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.time.Duration
+import java.time.Instant
 import java.util.concurrent.CompletableFuture
 
 /** Added: tickets against a mocked server. */
@@ -100,6 +108,7 @@ class TicketManagerTest {
     private val buttons = object : TicketManager.Buttons {
         override suspend fun ticket(ticketId: Long): List<ActionRowChildComponent> = listOf(Button.primary("a", "a"))
         override suspend fun join(ticketId: Long): ActionRowChildComponent = Button.primary("b", "b")
+        override suspend fun rating(ticketId: Long): List<ActionRowChildComponent> = listOf(Button.primary("c", "c"))
     }
 
     private fun member(id: Long, vararg roles: Role) = mockk<Member> {
@@ -243,6 +252,152 @@ class TicketManagerTest {
         // Closed: nobody but the bot.
         assertTrue(manager.lock(guild, reload(ticket.id)))
         verify { openerAccess.deny(Permission.MESSAGE_SEND) }
+    }
+
+    // Added: options of panels.
+
+    private suspend fun panelWith(options: TicketService.Options) = service.savePanel(panel().copy(options = options))
+
+    @Test
+    fun `options are stored`() = runBlocking<Unit> {
+        val options = TicketService.Options(
+            TicketColor.RED, "🎫", 3, setOf(1L, 2L), setOf(3L), true, 5, true, "Mo 9-17", "Europe/London", true
+        )
+        val panel = panelWith(options)
+        assertEquals(options, service.findPanel(panel.id, GUILD)!!.options)
+        assertEquals(TicketService.Options(), service.findPanel(panel().id, GUILD)!!.options)
+    }
+
+    @Test
+    fun `the panel limits the open tickets per person`() = runBlocking<Unit> {
+        val panel = panelWith(TicketService.Options(maxOpen = 2))
+        repeat(2) { assertNull(manager.open(guild, panel, opener, emptyList(), buttons).problem) }
+        assertEquals(Problem.LIMIT_REACHED, manager.open(guild, panel, opener, emptyList(), buttons).problem)
+    }
+
+    @Test
+    fun `blocked roles take precedence over allowed ones`() = runBlocking<Unit> {
+        val other = mockk<Role> { every { idLong } returns 77L }
+        val panel = panelWith(TicketService.Options(allowedRoleIds = setOf(TEAM_ROLE), deniedRoleIds = setOf(77L)))
+        assertEquals(Problem.ROLE_NOT_ALLOWED, manager.checkOpener(panel, opener)?.problem)
+        assertNull(manager.checkOpener(panel, supporter))
+        assertEquals(Problem.ROLE_NOT_ALLOWED, manager.checkOpener(panel, member(5L, teamRole, other))?.problem)
+        assertEquals(Problem.ROLE_NOT_ALLOWED, manager.open(guild, panel, opener, emptyList(), buttons).problem)
+        assertTrue(service.findOpen(panel.id, OPENER).isEmpty())
+    }
+
+    @Test
+    fun `outside of the support hours there is a notice or no ticket`() = runBlocking<Unit> {
+        // Sunday noon in Berlin.
+        manager.now = { Instant.parse("2027-01-03T11:00:00Z") }
+        val options = TicketService.Options(supportHours = "Mo-Fr 9-17")
+        assertNull(manager.open(guild, panelWith(options), opener, emptyList(), buttons).problem)
+        // Greeting and notice.
+        verify(exactly = 2) { thread.sendMessage(any<MessageCreateData>()) }
+
+        val blocked = manager.open(guild, panelWith(options.copy(blockOutsideHours = true)), opener, emptyList(), buttons)
+        assertEquals(Problem.OUTSIDE_HOURS, blocked.problem)
+        assertEquals(Instant.parse("2027-01-04T08:00:00Z").epochSecond, blocked.opensAt)
+    }
+
+    @Test
+    fun `a ticket can quote a message`() = runBlocking<Unit> {
+        val sent = mutableListOf<MessageCreateData>()
+        val action = sendAction()
+        every { thread.sendMessage(capture(sent)) } returns action
+        val source = TicketManager.Source(99L, "https://discord.com/x", "one\n" + "b".repeat(4000), listOf("[a.png](https://cdn/a)"))
+        assertNull(manager.open(guild, panel(), opener, emptyList(), buttons, source).problem)
+        val json = sent[1].toData().toString()
+        assertTrue("<@99>" in json && "> one" in json && "a.png" in json)
+    }
+
+    private fun message(author: Long, bot: Boolean = false) = mockk<Message> {
+        every { this@mockk.author.isBot } returns bot
+        every { this@mockk.author.idLong } returns author
+        every { isWebhookMessage } returns false
+        every { type } returns MessageType.DEFAULT
+    }
+
+    /** The newest message comes first. */
+    private fun history(latestId: Long, vararg messages: Message) {
+        every { thread.latestMessageIdLong } returns latestId
+        val past = mockk<RestAction<List<Message>>> { every { submit(true) } returns done(messages.toList()) }
+        every { thread.history.retrievePast(any()) } returns past
+    }
+
+    @Test
+    fun `warns only if the team waits for the opener, then closes`() = runBlocking<Unit> {
+        val start = Instant.parse("2027-01-01T00:00:00Z")
+        fun id(time: Instant) = TimeUtil.getDiscordTimestamp(time.toEpochMilli())
+        val panel = panelWith(TicketService.Options(closeAfterDays = 3))
+        val id = service.createTicket(panel, OPENER).id
+        service.setChannel(id, TICKET_CHANNEL)
+        assertEquals(listOf(id), service.findOpenWithTimeLimit().map { it.first.id })
+        suspend fun check() = manager.closeIfInactive(guild, reload(id), panel)
+
+        // The bot wrote last, before that the opener.
+        history(id(start), message(SELF, bot = true), message(OPENER), message(SUPPORTER))
+        manager.now = { start + Duration.ofDays(20) }
+        assertFalse(check())
+        assertNull(reload(id).warningMessageId)
+
+        history(id(start), message(SELF, bot = true), message(SUPPORTER), message(OPENER))
+        manager.now = { start + Duration.ofDays(2) }
+        assertFalse(check())
+        assertNull(reload(id).warningMessageId)
+
+        val warnedAt = start + Duration.ofDays(3)
+        val warning = mockk<Message> { every { idLong } returns id(warnedAt) }
+        val send = sendAction()
+        every { send.submit(true) } returns done(warning)
+        every { thread.sendMessage(any<MessageCreateData>()) } returns send
+        manager.now = { warnedAt }
+        assertFalse(check())
+        assertEquals(id(warnedAt), reload(id).warningMessageId)
+
+        // An answer after the warning keeps it open.
+        history(id(warnedAt) + 1, message(OPENER))
+        manager.now = { warnedAt + Duration.ofDays(10) }
+        assertFalse(check())
+
+        history(id(warnedAt))
+        manager.now = { warnedAt + Duration.ofHours(23) }
+        assertFalse(check())
+        manager.now = { warnedAt + Duration.ofHours(24) }
+        assertTrue(check())
+        assertTrue(reload(id).closed)
+        verify { threadManager.setLocked(true) }
+    }
+
+    @Test
+    fun `a closed ticket can be rated once, and again after it was reopened`() = runBlocking<Unit> {
+        val ticket = ticket()
+        assertFalse(service.rate(ticket.id, 5))
+        assertTrue(manager.closeAutomatically(guild, ticket, "x"))
+        assertFalse(manager.closeAutomatically(guild, ticket, "x"))
+        assertTrue(service.rate(ticket.id, 4))
+        assertFalse(service.rate(ticket.id, 1))
+        assertEquals(listOf(4), service.ratings(ticket.panelId!!))
+
+        assertNull(manager.reopen(guild, reload(ticket.id), supporter))
+        assertTrue(service.ratings(ticket.panelId).isEmpty())
+    }
+
+    @Test
+    fun `asks for a rating only if the panel wants it`() = runBlocking<Unit> {
+        manager.askForRating(guild, ticket(), buttons)
+        verify(exactly = 0) { guild.jda }
+
+        val dm = mockk<PrivateChannel>()
+        val send = sendAction()
+        every { dm.sendMessage(any<MessageCreateData>()) } returns send
+        val openDm = mockk<CacheRestAction<PrivateChannel>> { every { submit(true) } returns done(dm) }
+        val user = mockk<User> { every { openPrivateChannel() } returns openDm }
+        val retrieve = mockk<CacheRestAction<User>> { every { submit(true) } returns done(user) }
+        every { guild.name } returns "Server"
+        every { guild.jda.retrieveUserById(OPENER) } returns retrieve
+        manager.askForRating(guild, service.createTicket(panelWith(TicketService.Options(rating = true)), OPENER), buttons)
+        verify(exactly = 1) { dm.sendMessage(any<MessageCreateData>()) }
     }
 
     // Added: multi panels.

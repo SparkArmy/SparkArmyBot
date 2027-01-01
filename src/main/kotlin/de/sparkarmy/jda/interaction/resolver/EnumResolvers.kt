@@ -6,6 +6,7 @@ import de.sparkarmy.model.honeypot.HoneypotAction
 import de.sparkarmy.model.honeypot.ModerationAction
 import de.sparkarmy.model.feedback.FeedbackCategory
 import de.sparkarmy.model.notification.NotificationPlatform
+import de.sparkarmy.model.ticket.TicketColor
 import de.sparkarmy.model.ticket.TicketMode
 import io.github.freya022.botcommands.api.core.service.annotations.BService
 import io.github.freya022.botcommands.api.core.service.annotations.Resolver
@@ -35,6 +36,12 @@ object EnumResolvers {
     /** Added: private thread or own channel for `/ticket-panel`. */
     @Resolver
     fun ticketModeResolver() = enumResolver<TicketMode>()
+
+    /** Added: color of the button for `/ticket-settings`. */
+    @Resolver
+    fun ticketColorResolver() = enumResolver<TicketColor>(*TicketColor.entries.toTypedArray()) {
+        nameFunction { it.displayName }
+    }
 
     /** Added: YouTube or Twitch for `/notification`. */
     @Resolver

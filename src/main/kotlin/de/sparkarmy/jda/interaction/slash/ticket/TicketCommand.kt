@@ -13,10 +13,12 @@ import de.sparkarmy.service.ticket.TicketService.Ticket
 import dev.freya02.botcommands.jda.ktx.components.TextInput
 import dev.freya02.botcommands.jda.ktx.coroutines.await
 import io.github.freya022.botcommands.api.commands.annotations.Command
+import io.github.freya022.botcommands.api.commands.application.context.message.GuildMessageEvent
 import io.github.freya022.botcommands.api.commands.application.provider.GuildApplicationCommandManager
 import io.github.freya022.botcommands.api.commands.application.provider.GuildApplicationCommandProvider
 import io.github.freya022.botcommands.api.commands.application.slash.GuildSlashEvent
 import io.github.freya022.botcommands.api.components.Buttons
+import io.github.freya022.botcommands.api.components.SelectMenus
 import io.github.freya022.botcommands.api.components.annotations.ComponentData
 import io.github.freya022.botcommands.api.components.annotations.JDAButtonListener
 import io.github.freya022.botcommands.api.components.annotations.JDASelectMenuListener
@@ -35,16 +37,21 @@ import io.github.freya022.botcommands.api.modals.annotations.ModalInput
 import io.github.freya022.botcommands.api.modals.create
 import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.coroutines.CancellationException
+import net.dv8tion.jda.api.components.actionrow.ActionRow
 import net.dv8tion.jda.api.components.actionrow.ActionRowChildComponent
 import net.dv8tion.jda.api.components.selections.EntitySelectMenu
+import net.dv8tion.jda.api.components.selections.StringSelectMenu
 import net.dv8tion.jda.api.components.textinput.TextInputStyle
 import net.dv8tion.jda.api.entities.Member
 import net.dv8tion.jda.api.entities.Message
-import net.dv8tion.jda.api.events.interaction.component.GenericComponentInteractionCreateEvent
 import net.dv8tion.jda.api.interactions.InteractionHook
+import net.dv8tion.jda.api.interactions.callbacks.IModalCallback
+import net.dv8tion.jda.api.interactions.callbacks.IReplyCallback
+import net.dv8tion.jda.api.utils.messages.MessageCreateData
 import net.dv8tion.jda.api.utils.messages.MessageEditData
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
+import kotlin.time.Duration.Companion.minutes
 
 /** Button of a panel, created by `/ticket-panel`. */
 internal const val TICKET_OPEN = "Ticket: open"
@@ -58,6 +65,7 @@ private const val CLOSE = "Ticket: close"
 private const val REQUEST_CLOSE = "Ticket: request close"
 private const val CLOSE_ACCEPT = "Ticket: accept close"
 private const val CLOSE_DENY = "Ticket: deny close"
+private const val RATE = "Ticket: rate"
 
 private val logger = KotlinLogging.logger {}
 
@@ -74,18 +82,26 @@ class TicketCommand(
     private val ticketManager: TicketManager,
     private val buttons: Buttons,
     private val modals: Modals,
+    // Added: to choose a panel for a ticket from a message.
+    private val selectMenus: SelectMenus,
     // Added: archived tickets have to be restored before they are reopened.
     private val archiveService: ArchiveService
 ) : GuildApplicationCommandProvider, TicketManager.Buttons {
 
     /** The questions travel along, as the panel can be changed while the modal is open. */
-    data class PendingTicket(val panelId: Long, val questions: List<String>)
+    // Changed: and so does the message the ticket is opened from.
+    data class PendingTicket(val panelId: Long, val questions: List<String>, val source: TicketManager.Source? = null)
 
     override fun declareGuildApplicationCommands(manager: GuildApplicationCommandManager) {
         val guildEntity = transaction {
             Guild.find { Guilds.id eq manager.guild.idLong }.firstOrNull()
         }
         if (guildEntity?.guildFeatures?.contains(GuildFeature.MOD_TICKET) != true) return
+
+        // Added: in the context menu of messages. Admins can restrict it in the server settings.
+        manager.messageCommand("Ticket erstellen", ::openFromMessage) {
+            customOption("localizationContext")
+        }
 
         manager.ofSubcommands("ticket") {
             subcommand("add", ::add) {
@@ -122,6 +138,57 @@ class TicketCommand(
     override suspend fun join(ticketId: Long): ActionRowChildComponent =
         buttons.primary("Beitreten").persistent { bindTo(JOIN, ticketId); noTimeout() }
 
+    override suspend fun rating(ticketId: Long): List<ActionRowChildComponent> = (1..MAX_STARS).map { stars ->
+        buttons.secondary("$stars ⭐").persistent { bindTo(RATE, ticketId, stars); noTimeout() }
+    }
+
+    /** Added: clicked in the DM after a ticket was closed, so there is no guild in the event. */
+    @JDAButtonListener(RATE)
+    suspend fun onRateButton(
+        event: ButtonEvent,
+        @ComponentData ticketId: Long,
+        @ComponentData stars: Int,
+        @LocalizationBundle("EventMessages") localizationContext: AppLocalizationContext
+    ) {
+        event.deferEdit().await()
+        val ticket = service.findForRating(ticketId)
+        if (ticket == null || ticket.openerId != event.user.idLong) return answer(event.hook, localizationContext, "ticket.not_found")
+        if (!service.rate(ticketId, stars)) return answer(event.hook, localizationContext, "ticket.rating_closed")
+
+        // DMs arrive on the first shard, the server can be on another one.
+        val guild = event.jda.shardManager?.getGuildById(ticket.guildId) ?: event.jda.getGuildById(ticket.guildId)
+        if (guild != null) ticketManager.postRating(guild, ticket, stars)
+        replace(event, TicketMessages.rated(stars))
+    }
+
+    /** Added: opens a ticket about a message, e.g. to report it. */
+    suspend fun openFromMessage(
+        event: GuildMessageEvent,
+        @LocalizationBundle("EventMessages") localizationContext: AppLocalizationContext
+    ) {
+        val message = event.target
+        val source = TicketManager.Source(
+            message.author.idLong, message.jumpUrl, message.contentRaw,
+            message.attachments.map { "[${it.fileName}](${it.url})" }
+        )
+        val panels = service.listPanels(event.guild.idLong)
+            .filter { ticketManager.checkOpener(it, event.member) == null }
+            .take(StringSelectMenu.OPTIONS_MAX_AMOUNT)
+        when (panels.size) {
+            0 -> event.reply(localizationContext.localizeUser("ticket.no_panel")).setEphemeral(true).await()
+            1 -> openPanel(event, panels.single().id, localizationContext, source)
+            else -> {
+                val menu = selectMenus.stringSelectMenu().ephemeral {
+                    panels.forEach { addOption(it.title, it.id.toString()) }
+                    timeout(CHOICE_TIMEOUT)
+                    bindTo { choice -> openPanel(choice, choice.values.first().toLong(), localizationContext, source) }
+                }
+                event.reply(localizationContext.localizeUser("ticket.choose_panel"))
+                    .setComponents(ActionRow.of(menu)).setEphemeral(true).await()
+            }
+        }
+    }
+
     @JDAButtonListener(TICKET_OPEN)
     suspend fun onOpenButton(
         event: ButtonEvent,
@@ -142,12 +209,21 @@ class TicketCommand(
         }
     }
 
-    private suspend fun openPanel(event: GenericComponentInteractionCreateEvent, panelId: Long, localizationContext: AppLocalizationContext) {
+    /** Changed: also for the context menu, which passes the message as [source]. */
+    private suspend fun <T> openPanel(
+        event: T, panelId: Long, localizationContext: AppLocalizationContext, source: TicketManager.Source? = null
+    ) where T : IReplyCallback, T : IModalCallback {
         val guild = event.guild ?: return
         val panel = service.findPanel(panelId, guild.idLong)
+        // Added: before anybody answers the questions.
+        val refusal = panel?.let { ticketManager.checkOpener(it, event.member ?: return) }
+        if (refusal != null) {
+            event.reply(text(localizationContext, refusal)).setEphemeral(true).await()
+            return
+        }
         if (panel == null || panel.questions.isEmpty()) {
             val hook = event.deferReply(true).await()
-            openTicket(hook, event.member ?: return, panelId, emptyList(), localizationContext)
+            openTicket(hook, event.member ?: return, panelId, emptyList(), localizationContext, source)
             return
         }
         // Has to be the first answer, therefore nothing else is checked before.
@@ -159,7 +235,7 @@ class TicketCommand(
                     }
                 }
             }
-            bindTo(TICKET_OPEN, PendingTicket(panelId, panel.questions))
+            bindTo(TICKET_OPEN, PendingTicket(panelId, panel.questions, source))
         }
         event.replyModal(modal).queue()
     }
@@ -180,7 +256,7 @@ class TicketCommand(
         val answers = pending.questions.zip(listOf(answer0, answer1, answer2, answer3, answer4)) { question, answer ->
             question to answer.orEmpty()
         }
-        openTicket(hook, event.member ?: return, pending.panelId, answers, localizationContext)
+        openTicket(hook, event.member ?: return, pending.panelId, answers, localizationContext, pending.source)
     }
 
     private suspend fun openTicket(
@@ -188,16 +264,24 @@ class TicketCommand(
         member: Member,
         panelId: Long,
         answers: List<Pair<String, String>>,
-        ctx: AppLocalizationContext
+        ctx: AppLocalizationContext,
+        source: TicketManager.Source?
     ) {
         val panel = service.findPanel(panelId, member.guild.idLong) ?: return answer(hook, ctx, "ticket.panel_gone")
-        val result = ticketManager.open(member.guild, panel, member, answers, this)
+        val result = ticketManager.open(member.guild, panel, member, answers, this, source)
+        hook.sendMessage(text(ctx, result)).setEphemeral(true).await()
+    }
+
+    /** Changed: shared with the check before the questions. */
+    private fun text(ctx: AppLocalizationContext, result: TicketManager.OpenResult): String {
         val channel = "channel" to "<#${result.channelId}>"
-        when {
-            result.problem == null -> answer(hook, ctx, "ticket.opened", channel)
+        return when {
+            result.problem == null -> ctx.localizeUser("ticket.opened", channel)
             result.problem == Problem.ALREADY_OPEN && result.channelId != null ->
-                answer(hook, ctx, "ticket.already_open_channel", channel)
-            else -> answer(hook, ctx, result.problem.key)
+                ctx.localizeUser("ticket.already_open_channel", channel)
+            result.problem == Problem.OUTSIDE_HOURS ->
+                ctx.localizeUser(result.problem.key, "time" to "<t:${result.opensAt}:F>")
+            else -> ctx.localizeUser(result.problem.key)
         }
     }
 
@@ -306,6 +390,8 @@ class TicketCommand(
         hook: InteractionHook, guild: net.dv8tion.jda.api.entities.Guild, ticket: Ticket, ctx: AppLocalizationContext
     ) {
         if (!ticketManager.lock(guild, ticket)) answer(hook, ctx, "ticket.lock_failed")
+        // Added: only if the panel is set up that way.
+        ticketManager.askForRating(guild, ticket, this)
     }
 
     @JDAButtonListener(REQUEST_CLOSE)
@@ -358,15 +444,17 @@ class TicketCommand(
     }
 
     /** Replaces the question together with its buttons. */
-    private suspend fun replaceRequest(event: ButtonEvent, text: String) {
+    private suspend fun replaceRequest(event: ButtonEvent, text: String) = replace(event, TicketMessages.notice(text))
+
+    private suspend fun replace(event: ButtonEvent, message: MessageCreateData) {
         try {
-            event.hook.editOriginal(MessageEditData.fromCreateData(TicketMessages.notice(text)))
+            event.hook.editOriginal(MessageEditData.fromCreateData(message))
                 .setAllowedMentions(emptyList<Message.MentionType>())
                 .await()
             buttons.deleteRows(event.message.components)
         } catch (e: Exception) {
             if (e is CancellationException) throw e
-            logger.warn { "Failed to replace a close request in channel ${event.channel.id}: $e" }
+            logger.warn { "Failed to replace a question in channel ${event.channel.id}: $e" }
         }
     }
 
@@ -439,6 +527,10 @@ class TicketCommand(
     private companion object {
         /** Limit of Discord. */
         const val MAX_MODAL_TITLE = 45
+
+        /** Added. */
+        const val MAX_STARS = 5
+        val CHOICE_TIMEOUT = 5.minutes
 
         /** Five answers and their questions have to fit into one message of 4000 characters. */
         const val MAX_ANSWER_LENGTH = 700

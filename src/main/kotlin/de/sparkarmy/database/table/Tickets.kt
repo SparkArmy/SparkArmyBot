@@ -18,6 +18,18 @@ object TicketPanels : IdTable<Long>("table_ticket_panel") {
     val buttonLabel = varchar("tkp_button_label", 80)
     val welcome = varchar("tkp_welcome", 1000).nullable()
     val questions = text("tkp_questions").nullable()
+    // Added: see V0.11.4.0.
+    val buttonColor = integer("tkp_button_color").default(0)
+    val emoji = varchar("tkp_emoji", 100).nullable()
+    val maxOpen = integer("tkp_max_open").default(1)
+    val allowedRoleIds = text("tkp_allowed_role_ids").default("")
+    val deniedRoleIds = text("tkp_denied_role_ids").default("")
+    val closeOnLeave = bool("tkp_close_on_leave").default(false)
+    val closeAfterDays = integer("tkp_close_after_days").default(0)
+    val rating = bool("tkp_rating").default(false)
+    val supportHours = varchar("tkp_support_hours", 500).nullable()
+    val timezone = varchar("tkp_timezone", 50).default("Europe/Berlin")
+    val blockOutsideHours = bool("tkp_block_outside_hours").default(false)
 }
 
 /** Table: table_ticket_multi_panel. Added, see V0.11.3.0 for the columns. */
@@ -50,4 +62,7 @@ object Tickets : IdTable<Long>("table_ticket") {
     val closedAt = long("tkt_closed_at").nullable()
     val closedBy = long("tkt_closed_by").nullable()
     val closeReason = varchar("tkt_close_reason", 500).nullable()
+    // Added: see V0.11.4.0.
+    val warningMessageId = long("tkt_warning_message_id").nullable()
+    val rating = integer("tkt_rating").nullable()
 }

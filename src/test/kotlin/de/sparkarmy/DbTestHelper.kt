@@ -211,6 +211,18 @@ fun testDb(): DBContext {
                 CREATE TABLE IF NOT EXISTS table_ticket_panel (
                     pk_tkp_id BIGINT AUTO_INCREMENT PRIMARY KEY,
                     tkp_guild_id BIGINT NOT NULL,
+                    -- Added: as in V0.11.4.0.
+                    tkp_button_color INTEGER NOT NULL DEFAULT 0,
+                    tkp_emoji VARCHAR(100),
+                    tkp_max_open INTEGER NOT NULL DEFAULT 1,
+                    tkp_allowed_role_ids TEXT NOT NULL DEFAULT '',
+                    tkp_denied_role_ids TEXT NOT NULL DEFAULT '',
+                    tkp_close_on_leave BOOLEAN NOT NULL DEFAULT FALSE,
+                    tkp_close_after_days INTEGER NOT NULL DEFAULT 0,
+                    tkp_rating BOOLEAN NOT NULL DEFAULT FALSE,
+                    tkp_support_hours VARCHAR(500),
+                    tkp_timezone VARCHAR(50) NOT NULL DEFAULT 'Europe/Berlin',
+                    tkp_block_outside_hours BOOLEAN NOT NULL DEFAULT FALSE,
                     tkp_channel_id BIGINT NOT NULL,
                     tkp_message_id BIGINT,
                     tkp_mode INTEGER NOT NULL,
@@ -241,6 +253,9 @@ fun testDb(): DBContext {
                 CREATE TABLE IF NOT EXISTS table_ticket (
                     pk_tkt_id BIGINT AUTO_INCREMENT PRIMARY KEY,
                     tkt_guild_id BIGINT NOT NULL,
+                    -- Added: as in V0.11.4.0.
+                    tkt_warning_message_id BIGINT,
+                    tkt_rating INTEGER,
                     tkt_panel_id BIGINT,
                     tkt_panel_title VARCHAR(100) NOT NULL,
                     tkt_team_role_ids TEXT NOT NULL,

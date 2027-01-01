@@ -13,6 +13,10 @@ import java.awt.Color
  */
 object TicketMessages {
 
+    /** Together with the links below the limit of 4000 characters. */
+    private const val MAX_SOURCE_LENGTH = 1500
+    private const val MAX_SOURCE_FILES = 3
+
     private val BLUE = Color(0x34, 0x98, 0xDB)
     private val GREEN = Color(0x2E, 0xCC, 0x71)
     private val GREY = Color(0x95, 0xA5, 0xA6)
@@ -61,6 +65,39 @@ object TicketMessages {
         "### Neues Ticket #${ticket.id}\n**Panel:** ${ticket.panelTitle}\n**Erstellt von:** <@${ticket.openerId}>\n<#${ticket.channelId}>",
         listOf(button)
     )
+
+    /** Added: the message a ticket was opened from. It is quoted, as it may be deleted later. */
+    fun source(source: TicketManager.Source): MessageCreateData {
+        val text = source.content.take(MAX_SOURCE_LENGTH).lines().joinToString("\n") { "> $it" }
+        val files = source.attachments.take(MAX_SOURCE_FILES).joinToString("\n") { "📎 $it" }
+        return message(
+            GREY,
+            listOf("**Gemeldete Nachricht** von <@${source.authorId}> · [Zur Nachricht](${source.url})", text, files)
+                .filter { it.isNotBlank() && it != "> " }.joinToString("\n")
+        )
+    }
+
+    /** Added: for tickets opened while nobody is there. */
+    fun outsideHours(opensAt: Long): MessageCreateData = message(
+        GREY, "Gerade ist außerhalb der Support-Zeiten. Das Team ist wieder ab <t:$opensAt:F> (<t:$opensAt:R>) da."
+    )
+
+    /** Added: nobody answered the team for some time. */
+    fun closeWarning(ticket: TicketService.Ticket): MessageCreateData = message(
+        BLUE, "Brauchst du noch Hilfe? Ohne eine Antwort wird das Ticket in 24 Stunden automatisch geschlossen.",
+        above = "<@${ticket.openerId}>"
+    )
+
+    /** Added: sent by DM after the ticket was closed. */
+    fun ratingRequest(guildName: String, ticket: TicketService.Ticket, buttons: List<ActionRowChildComponent>): MessageCreateData =
+        message(
+            BLUE,
+            "### Wie zufrieden warst du?\nDein Ticket #${ticket.id} (${ticket.panelTitle}) auf **$guildName** wurde geschlossen. " +
+                "Deine Bewertung sieht nur das Team.",
+            buttons
+        )
+
+    fun rated(stars: Int): MessageCreateData = message(GREEN, "${"⭐".repeat(stars)}\nDanke für deine Bewertung!")
 
     fun closeRequest(ticket: TicketService.Ticket, buttons: List<ActionRowChildComponent>): MessageCreateData =
         message(BLUE, "Ist dein Anliegen gelöst? Dann kann das Ticket geschlossen werden.", buttons, "<@${ticket.openerId}>")

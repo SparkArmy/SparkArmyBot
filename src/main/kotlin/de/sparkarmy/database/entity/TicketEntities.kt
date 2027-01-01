@@ -23,6 +23,17 @@ class TicketPanelEntity(id: EntityID<Long>) : LongEntity(id) {
     var buttonLabel by TicketPanels.buttonLabel
     var welcome by TicketPanels.welcome
     var questions by TicketPanels.questions
+    var buttonColor by TicketPanels.buttonColor
+    var emoji by TicketPanels.emoji
+    var maxOpen by TicketPanels.maxOpen
+    var allowedRoleIds by TicketPanels.allowedRoleIds
+    var deniedRoleIds by TicketPanels.deniedRoleIds
+    var closeOnLeave by TicketPanels.closeOnLeave
+    var closeAfterDays by TicketPanels.closeAfterDays
+    var rating by TicketPanels.rating
+    var supportHours by TicketPanels.supportHours
+    var timezone by TicketPanels.timezone
+    var blockOutsideHours by TicketPanels.blockOutsideHours
 }
 
 /** Added: a message which offers several panels. */
@@ -55,4 +66,6 @@ class TicketEntity(id: EntityID<Long>) : LongEntity(id) {
     var closedAt by Tickets.closedAt
     var closedBy by Tickets.closedBy
     var closeReason by Tickets.closeReason
+    var warningMessageId by Tickets.warningMessageId
+    var rating by Tickets.rating
 }

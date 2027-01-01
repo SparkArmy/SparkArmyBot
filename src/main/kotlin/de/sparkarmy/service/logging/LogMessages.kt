@@ -414,6 +414,13 @@ class LogMessages(private val texts: Texts) {
         "time" to time(Instant.now())
     )
 
+    /** Added: messages were deleted by /clean, or a schedule for it changed. [userId] is null for schedules. */
+    fun clean(title: String, userId: Long?, vararg fields: Pair<String, String?>): MessageCreateData = message(
+        title, BLUE, *fields,
+        "executed_by" to userId?.let(::user),
+        "time" to time(Instant.now())
+    )
+
     /** Added: the word filter was changed. [fields] are already escaped. */
     fun wordFilter(title: String, userId: Long, vararg fields: Pair<String, String?>): MessageCreateData = message(
         title, BLUE, *fields,

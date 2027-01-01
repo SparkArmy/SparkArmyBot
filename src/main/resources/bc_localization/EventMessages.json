@@ -403,7 +403,8 @@
       "MODERATION_LOG": "Moderation log",
       "NOTIFICATIONS": "Notifications",
       "ARCHIVE": "Archive",
-      "WORDFILTER": "Word filter"
+      "WORDFILTER": "Word filter",
+      "CLEAN": "Clean-up"
     },
     "about": {
       "MOD_TICKET": "Requests to the team",
@@ -415,7 +416,8 @@
       "MODERATION_LOG": "List of moderation actions",
       "NOTIFICATIONS": "News from YouTube and Twitch",
       "ARCHIVE": "Archive channels",
-      "WORDFILTER": "Block words and regex"
+      "WORDFILTER": "Block words and regex",
+      "CLEAN": "Delete many messages"
     },
     "result": {
       "RELEASED": "✅ Applied, the commands are updated. If you still see the old ones, reload Discord with Ctrl+R.",
@@ -425,6 +427,24 @@
       "BUSY": "⚠️ The commands of this server are being updated right now. Try again in a moment.",
       "FAILED": "❌ Discord did not accept the commands. Everything is as before, and the attempt does not count."
     }
+  },
+  "clean": {
+    "permission_denied": "You need the permission \"Manage Messages\" in this channel.",
+    "admin_only": "You need administrator permissions.",
+    "deleted": "✅ Deleted messages: {count}",
+    "deleted_fewer": "Deleted messages: {count} of {max}. I did not find more matching ones. Pinned ones and my own with buttons or menus stay.",
+    "bot_permissions": "I am missing permissions. In the channel I need: View Channel, Read Message History, Manage Messages.",
+    "already_running": "I am already deleting messages in this channel. Try again in a moment.",
+    "protected": "This channel cannot be emptied regularly, as I need it for logs, reports, appeals, tickets, feedback, the archive or a catch zone.",
+    "too_many_schedules": "More than {max} schedules are not possible.",
+    "failed": "❌ Discord stopped this. Messages deleted until then: {count}",
+    "confirm": "⚠️ **{channel} will be emptied regularly.** Interval in days: {days}, for the first time: {time}\nThe messages are gone for good afterwards. Only pinned ones and my own with buttons or menus stay. An existing schedule of the channel is replaced.",
+    "confirm_button": "Empty regularly",
+    "schedule_saved": "✅ {channel} is emptied regularly from now on. Interval in days: {days}",
+    "schedule_line": "`#{id}` {channel} · interval in days: {days} · next time: {time}",
+    "schedule_none": "No channel is emptied regularly.",
+    "schedule_removed": "✅ The schedule is removed.",
+    "schedule_not_found": "There is no such schedule. `/clean schedule-list` shows all with their number."
   },
   "language": {
     "permission_denied": "You need administrator permissions to change the language.",
@@ -505,6 +525,10 @@
       "word_added": "Word filter: entry added",
       "word_removed": "Word filter: entry removed",
       "word_filter_changed": "Word filter settings changed",
+      "messages_cleaned": "Messages cleaned up",
+      "channel_cleaned": "Channel emptied on schedule",
+      "clean_schedule_set": "Regular emptying set up",
+      "clean_schedule_removed": "Regular emptying stopped",
       "features_changed": "Features changed",
       "language_changed": "Language changed",
       "dropped": "Log messages left out"
@@ -556,6 +580,7 @@
       "answer": "Answer",
       "enabled": "Turned on",
       "disabled": "Turned off",
+      "interval_days": "Interval in days",
       "former_category": "Former category",
       "kind": "Kind",
       "alerts": "Alerts",

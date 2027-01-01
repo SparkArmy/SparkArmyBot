@@ -428,7 +428,8 @@
       "MODERATION_LOG": "Moderations-Log",
       "NOTIFICATIONS": "Benachrichtigungen",
       "ARCHIVE": "Archiv",
-      "WORDFILTER": "Wortfilter"
+      "WORDFILTER": "Wortfilter",
+      "CLEAN": "Aufräumen"
     },
     "about": {
       "MOD_TICKET": "Anfragen an das Team",
@@ -440,7 +441,8 @@
       "MODERATION_LOG": "Liste der Moderationsaktionen",
       "NOTIFICATIONS": "Neues von YouTube und Twitch",
       "ARCHIVE": "Kanäle archivieren",
-      "WORDFILTER": "Wörter und Regex blockieren"
+      "WORDFILTER": "Wörter und Regex blockieren",
+      "CLEAN": "Viele Nachrichten löschen"
     },
     "result": {
       "RELEASED": "✅ Übernommen, die Befehle sind aktualisiert. Siehst du noch die alten, lade Discord mit Strg+R neu.",
@@ -450,6 +452,24 @@
       "BUSY": "⚠️ Die Befehle dieses Servers werden gerade aktualisiert. Versuche es gleich noch einmal.",
       "FAILED": "❌ Discord hat die Befehle nicht angenommen. Es gilt weiter der bisherige Stand, der Versuch zählt nicht."
     }
+  },
+  "clean": {
+    "permission_denied": "Dafür brauchst du in diesem Kanal das Recht „Nachrichten verwalten“.",
+    "admin_only": "Dafür brauchst du Administratorrechte.",
+    "deleted": "✅ Gelöschte Nachrichten: {count}",
+    "deleted_fewer": "Gelöschte Nachrichten: {count} von {max}. Mehr passende habe ich nicht gefunden. Angepinnte und meine eigenen mit Buttons oder Menüs bleiben stehen.",
+    "bot_permissions": "Mir fehlen Rechte. Im Kanal brauche ich: Kanal ansehen, Nachrichtenverlauf anzeigen, Nachrichten verwalten.",
+    "already_running": "In diesem Kanal lösche ich gerade schon Nachrichten. Versuche es gleich noch einmal.",
+    "protected": "Dieser Kanal lässt sich nicht regelmäßig leeren, weil ich ihn für Logs, Meldungen, Einsprüche, Tickets, Feedback, das Archiv oder eine Catch-Zone brauche.",
+    "too_many_schedules": "Mehr als {max} Zeitpläne sind nicht möglich.",
+    "failed": "❌ Discord hat abgebrochen. Gelöschte Nachrichten bis dahin: {count}",
+    "confirm": "⚠️ **{channel} wird dann regelmäßig geleert.** Abstand in Tagen: {days}, zum ersten Mal: {time}\nDie Nachrichten sind danach endgültig weg. Es bleiben nur angepinnte und meine eigenen mit Buttons oder Menüs. Ein vorhandener Zeitplan des Kanals wird ersetzt.",
+    "confirm_button": "Regelmäßig leeren",
+    "schedule_saved": "✅ {channel} wird jetzt regelmäßig geleert. Abstand in Tagen: {days}",
+    "schedule_line": "`#{id}` {channel} · Abstand in Tagen: {days} · nächstes Mal: {time}",
+    "schedule_none": "Kein Kanal wird regelmäßig geleert.",
+    "schedule_removed": "✅ Der Zeitplan ist entfernt.",
+    "schedule_not_found": "Diesen Zeitplan gibt es nicht. `/clean schedule-list` zeigt alle mit ihrer Nummer."
   },
   "language": {
     "permission_denied": "Du benötigst Administrator-Rechte, um die Sprache zu ändern.",
@@ -530,6 +550,10 @@
       "word_added": "Wortfilter: Eintrag hinzugefügt",
       "word_removed": "Wortfilter: Eintrag entfernt",
       "word_filter_changed": "Wortfilter-Einstellungen geändert",
+      "messages_cleaned": "Nachrichten aufgeräumt",
+      "channel_cleaned": "Kanal planmäßig geleert",
+      "clean_schedule_set": "Regelmäßiges Leeren eingerichtet",
+      "clean_schedule_removed": "Regelmäßiges Leeren beendet",
       "features_changed": "Features geändert",
       "language_changed": "Sprache geändert",
       "dropped": "Log-Meldungen ausgelassen"
@@ -581,6 +605,7 @@
       "answer": "Antwort",
       "enabled": "Eingeschaltet",
       "disabled": "Ausgeschaltet",
+      "interval_days": "Abstand in Tagen",
       "former_category": "Bisherige Kategorie",
       "kind": "Art",
       "alerts": "Meldungen",

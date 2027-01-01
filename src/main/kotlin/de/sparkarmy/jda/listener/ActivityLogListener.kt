@@ -165,6 +165,11 @@ class ActivityLogListener(
         message.timeEdited?.isAfter(OffsetDateTime.now().minus(EDIT_WINDOW)) == true
 
     private suspend fun deleted(event: MessageDeleteEvent) {
+        // Added: old messages deleted by /clean, which are logged together.
+        if (messages.isDeletionIgnored(event.messageIdLong)) {
+            messages.remove(event.messageIdLong)
+            return
+        }
         val target = messageTarget(event.guild, event.channel.idLong) ?: return
         val entry = messages.remove(event.messageIdLong)
         if (entry != null && entry.authorId == null) return

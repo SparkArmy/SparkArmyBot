@@ -36,6 +36,9 @@ class MessageCache {
     // In insertion order, so the oldest messages come first.
     private val messages = LinkedHashMap<Long, Stored>()
 
+    // Added: when they were announced, by message.
+    private val ignoredDeletions = HashMap<Long, Long>()
+
     init {
         newCoroutineScope<MessageCache>().timer(CLEANUP_INTERVAL) { removeOld() }
     }
@@ -76,9 +79,21 @@ class MessageCache {
         messages.values.removeIf { it.entry.guildId == guildId }
     }
 
+    /** Added: the deletion of this message by the bot is logged in another way. */
+    @Synchronized
+    fun ignoreDeletion(messageId: Long) {
+        ignoredDeletions[messageId] = System.nanoTime()
+    }
+
+    /** Added: whether that was called for this message. */
+    @Synchronized
+    fun isDeletionIgnored(messageId: Long): Boolean = ignoredDeletions.remove(messageId) != null
+
     @Synchronized
     internal fun removeOld() {
         val now = System.nanoTime()
+        // Added: Discord does not report the deletion if the connection was lost.
+        ignoredDeletions.values.removeIf { now - it > IGNORED_AGE.toNanos() }
         val iterator = messages.values.iterator()
         while (iterator.hasNext()) {
             val oldest = iterator.next()
@@ -89,5 +104,6 @@ class MessageCache {
 
     private companion object {
         val CLEANUP_INTERVAL = 1.minutes
+        val IGNORED_AGE: Duration = Duration.ofMinutes(10)
     }
 }

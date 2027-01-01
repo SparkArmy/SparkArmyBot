@@ -155,6 +155,16 @@ fun testDb(): DBContext {
                     ach_overrides TEXT NOT NULL
                 )
             """.trimIndent())
+            // Added: as in V0.12.0.0.
+            stmt.execute("""
+                CREATE TABLE IF NOT EXISTS table_clean_schedule (
+                    pk_cls_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                    cls_guild_id BIGINT NOT NULL,
+                    cls_channel_id BIGINT NOT NULL UNIQUE,
+                    cls_interval_days INTEGER NOT NULL,
+                    cls_next_at BIGINT NOT NULL
+                )
+            """.trimIndent())
             // Added: word filter as in V0.11.0.0.
             stmt.execute("""
                 CREATE TABLE IF NOT EXISTS table_word_filter_config (

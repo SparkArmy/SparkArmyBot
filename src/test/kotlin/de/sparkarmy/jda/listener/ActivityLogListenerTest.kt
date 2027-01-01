@@ -40,10 +40,11 @@ class ActivityLogListenerTest {
 
     private val db = testDb()
     private val logging = LoggingService(db)
+    private val cache = MessageCache()
     private var listener = listener(messageContent = true)
 
     private fun listener(messageContent: Boolean) = ActivityLogListener(
-        logging, LogMessageSender(), MessageCache(), Discord("id", "token", "secret", "redirect", messageContent)
+        logging, LogMessageSender(), cache, Discord("id", "token", "secret", "redirect", messageContent)
     )
 
     private val posted = LinkedBlockingQueue<String>()
@@ -136,6 +137,13 @@ class ActivityLogListenerTest {
         delete()
         next().let { assertTrue("gelöscht" in it && "second" in it, it) }
         assertNothingPosted()
+
+        // Added: deleted by /clean, which is logged as a whole.
+        create("third")
+        cache.ignoreDeletion(100L)
+        delete()
+        assertNothingPosted()
+        assertEquals(null, cache.get(100L))
     }
 
     @Test

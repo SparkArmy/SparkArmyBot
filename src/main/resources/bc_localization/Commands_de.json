@@ -911,5 +911,44 @@
   },
   "create_ticket": {
     "name": "Ticket erstellen"
+  },
+  "clean": {
+    "description": "Löscht viele Nachrichten, auch regelmäßig",
+    "messages": {
+      "description": "Löscht die letzten Nachrichten dieses Kanals, angepinnte bleiben",
+      "options": {
+        "count": {
+          "description": "Wie viele Nachrichten"
+        },
+        "user": {
+          "description": "Nur Nachrichten dieser Person"
+        },
+        "days": {
+          "description": "Nur Nachrichten der letzten Tage"
+        }
+      }
+    },
+    "schedule-add": {
+      "description": "Leert einen Kanal regelmäßig, angepinnte Nachrichten bleiben (nur Admins)",
+      "options": {
+        "channel": {
+          "description": "Kanal, der geleert wird"
+        },
+        "days": {
+          "description": "Alle wie viele Tage"
+        }
+      }
+    },
+    "schedule-list": {
+      "description": "Zeigt die Kanäle, die regelmäßig geleert werden (nur Admins)"
+    },
+    "schedule-remove": {
+      "description": "Beendet das regelmäßige Leeren eines Kanals (nur Admins)",
+      "options": {
+        "id": {
+          "description": "Nummer aus /clean schedule-list"
+        }
+      }
+    }
   }
 }

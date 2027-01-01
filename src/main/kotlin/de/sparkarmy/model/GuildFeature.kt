@@ -18,7 +18,9 @@ enum class GuildFeature(override val offset: Int, val identifier: String) : BitF
     // Added: moving channels to an archive category
     ARCHIVE(10, "Archive"),
     // Added: words and patterns blocked by the AutoMod of Discord
-    WORDFILTER(11, "Word-Filter");
+    WORDFILTER(11, "Word-Filter"),
+    // Added: deleting many messages, also regularly
+    CLEAN(12, "Clean");
 
     companion object {
         /** Added: what admins can turn on with /features. The two others do nothing yet. */

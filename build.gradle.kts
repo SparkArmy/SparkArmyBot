@@ -30,6 +30,19 @@ dependencies {
     testRuntimeOnly(libs.test.junit.platform.launcher)
 }
 
+// Added: fixed versions of all libraries in gradle.lockfile. twitch4j only asks for a range of Jackson versions,
+// so every build had to ask Maven Central which ones exist, and failed if that was refused.
+// After changing a library: ./gradlew dependencies --write-locks
+// Without that, a newer version fails the build, but an older one is silently ignored.
+dependencyLocking {
+    lockMode = LockMode.STRICT
+}
+configurations.matching {
+    it.name in setOf("compileClasspath", "runtimeClasspath", "testCompileClasspath", "testRuntimeClasspath")
+}.configureEach {
+    resolutionStrategy.activateDependencyLocking()
+}
+
 tasks.withType<org.gradle.api.tasks.testing.Test> {
     useJUnitPlatform()
     // Added: the Byte Buddy version of MockK does not officially know Java 25; without this, final

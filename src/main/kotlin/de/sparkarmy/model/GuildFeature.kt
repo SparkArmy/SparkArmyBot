@@ -16,7 +16,9 @@ enum class GuildFeature(override val offset: Int, val identifier: String) : BitF
     // Added: YouTube and Twitch
     NOTIFICATIONS(9, "Notifications"),
     // Added: moving channels to an archive category
-    ARCHIVE(10, "Archive");
+    ARCHIVE(10, "Archive"),
+    // Added: words and patterns blocked by the AutoMod of Discord
+    WORDFILTER(11, "Word-Filter");
 
     companion object {
         /** Added: what admins can turn on with /features. The two others do nothing yet. */

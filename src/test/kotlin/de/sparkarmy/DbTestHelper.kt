@@ -155,6 +155,18 @@ fun testDb(): DBContext {
                     ach_overrides TEXT NOT NULL
                 )
             """.trimIndent())
+            // Added: word filter as in V0.11.0.0.
+            stmt.execute("""
+                CREATE TABLE IF NOT EXISTS table_word_filter_config (
+                    pk_wfc_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                    wfc_guild_id BIGINT NOT NULL UNIQUE,
+                    wfc_rule_id BIGINT,
+                    wfc_alert_channel_id BIGINT,
+                    wfc_timeout_seconds BIGINT NOT NULL DEFAULT 0,
+                    wfc_exempt_role_ids TEXT NOT NULL DEFAULT '',
+                    wfc_exempt_channel_ids TEXT NOT NULL DEFAULT ''
+                )
+            """.trimIndent())
             // Added: notifications as in V0.6.0.0.
             stmt.execute("""
                 CREATE TABLE IF NOT EXISTS table_notification (

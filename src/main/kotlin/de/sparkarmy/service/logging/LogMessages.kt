@@ -402,6 +402,13 @@ object LogMessages {
         "Zeit" to time(Instant.now())
     )
 
+    /** Added: the word filter was changed. [fields] are already escaped. */
+    fun wordFilter(title: String, userId: Long, vararg fields: Pair<String, String?>): MessageCreateData = message(
+        title, BLUE, *fields,
+        "Ausgeführt von" to user(userId),
+        "Zeit" to time(Instant.now())
+    )
+
     /** Added: features were turned on or off with /features. */
     fun features(enabled: List<String>, disabled: List<String>, userId: Long): MessageCreateData = message(
         "Features geändert", BLUE,

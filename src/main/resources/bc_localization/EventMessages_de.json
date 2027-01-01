@@ -300,6 +300,38 @@
     "wrong_type": "Archivieren lassen sich nur Text-, Ankündigungs- und Forumkanäle.",
     "failed": "Discord hat die Änderung abgelehnt. Versuche es bitte später noch einmal."
   },
+  "wordfilter": {
+    "permission_denied": "Dafür brauchst du Administratorrechte.",
+    "added": "✅ Der Eintrag ist hinzugefügt. Discord blockiert passende Nachrichten ab jetzt. Wer den Server verwalten darf, wird nie gefiltert.",
+    "added_to_new_rule": "✅ Der Eintrag ist hinzugefügt. Die Regel des Bots war in den Servereinstellungen gelöscht worden, ich habe sie neu angelegt. **Die früheren Einträge sind weg** und müssen neu eingetragen werden.",
+    "removed": "✅ Der Eintrag ist entfernt.",
+    "saved": "✅ Gespeichert.",
+    "exists": "Dieser Eintrag ist schon vorhanden.",
+    "not_found": "Diesen Eintrag gibt es nicht. `/wordfilter list` zeigt alle. Für ein Regex-Muster setze `regex` auf `True`.",
+    "empty": "Der Eintrag ist leer oder würde jede Nachricht blockieren.",
+    "word_too_long": "Das Wort ist zu lang, Discord erlaubt höchstens 60 Zeichen.",
+    "pattern_too_long": "Das Muster ist zu lang, Discord erlaubt höchstens 260 Zeichen.",
+    "too_many_words": "Mehr als 1000 Wörter erlaubt Discord nicht. Entferne zuerst eines.",
+    "too_many_patterns": "Mehr als 10 Regex-Muster erlaubt Discord nicht. Entferne zuerst eines oder fasse mehrere mit `|` zusammen.",
+    "too_many_rules": "Discord erlaubt nur 6 Regeln für eigene Wörter, und dieser Server hat schon so viele. Lösche zuerst eine unter Servereinstellungen → AutoMod.",
+    "invalid_pattern": "Discord hat das Muster abgelehnt. Es gilt die Regex-Schreibweise von Rust, Lookaheads wie `(?=…)` und Rückverweise wie `\\1` sind nicht möglich.",
+    "needs_manage_server": "Mir fehlt das Recht **Server verwalten**. Nur damit kann ich AutoMod-Regeln lesen und ändern.",
+    "needs_timeout": "Mir fehlt für den Timeout das Recht **Mitglieder im Timeout**.",
+    "failed": "Discord hat die Änderung abgelehnt. Versuche es bitte später noch einmal.",
+    "switch_failed": "⚠️ Die AutoMod-Regel des Wortfilters konnte ich nicht umschalten. Schalte sie unter Servereinstellungen → AutoMod von Hand um.",
+    "counts": "**Wörter:** {words} von {maxWords}\n**Regex-Muster:** {patterns} von {maxPatterns}",
+    "inactive": "⚠️ Die Regel ist in den Servereinstellungen unter AutoMod ausgeschaltet und blockiert nichts.",
+    "always_exempt": "Nie gefiltert werden alle, die den Server verwalten dürfen.",
+    "none": "keine",
+    "alerts": "Kanal für Meldungen",
+    "timeout": "Timeout",
+    "no_timeout": "Kein Timeout",
+    "exempt_roles": "Ausgenommene Rollen",
+    "exempt_channels": "Ausgenommene Kanäle",
+    "title": "Wortfilter einstellen",
+    "intro": "Passende Nachrichten werden immer blockiert. Jede Auswahl gilt sofort.",
+    "public_alerts": "⚠️ Den Kanal für Meldungen können alle sehen. Dort steht auch der Text der blockierten Nachrichten."
+  },
   "features": {
     "permission_denied": "Dafür brauchst du Administratorrechte.",
     "disabled": "Dieses Feature ist auf diesem Server ausgeschaltet.",
@@ -320,7 +352,8 @@
       "LOGGING": "Logs",
       "MODERATION_LOG": "Moderations-Log",
       "NOTIFICATIONS": "Benachrichtigungen",
-      "ARCHIVE": "Archiv"
+      "ARCHIVE": "Archiv",
+      "WORDFILTER": "Wortfilter"
     },
     "about": {
       "MOD_TICKET": "Anfragen an das Team",
@@ -331,7 +364,8 @@
       "LOGGING": "Meldungen in Log-Kanälen",
       "MODERATION_LOG": "Liste der Moderationsaktionen",
       "NOTIFICATIONS": "Neues von YouTube und Twitch",
-      "ARCHIVE": "Kanäle archivieren"
+      "ARCHIVE": "Kanäle archivieren",
+      "WORDFILTER": "Wörter und Regex blockieren"
     },
     "result": {
       "RELEASED": "✅ Übernommen, die Befehle sind aktualisiert. Siehst du noch die alten, lade Discord mit Strg+R neu.",

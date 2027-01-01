@@ -300,6 +300,38 @@
     "wrong_type": "Only text, announcement and forum channels can be archived.",
     "failed": "Discord rejected the change. Please try again later."
   },
+  "wordfilter": {
+    "permission_denied": "You need administrator permissions for that.",
+    "added": "✅ The entry was added. Discord blocks matching messages from now on. People who can manage the server are never filtered.",
+    "added_to_new_rule": "✅ The entry was added. The rule of the bot had been deleted in the server settings, so I created a new one. **The former entries are gone** and have to be added again.",
+    "removed": "✅ The entry was removed.",
+    "saved": "✅ Saved.",
+    "exists": "This entry exists already.",
+    "not_found": "There is no such entry. `/wordfilter list` shows all of them. For a regex pattern, set `regex` to `True`.",
+    "empty": "The entry is empty or would block every message.",
+    "word_too_long": "The word is too long, Discord allows at most 60 characters.",
+    "pattern_too_long": "The pattern is too long, Discord allows at most 260 characters.",
+    "too_many_words": "Discord does not allow more than 1000 words. Remove one first.",
+    "too_many_patterns": "Discord does not allow more than 10 regex patterns. Remove one first, or combine several with `|`.",
+    "too_many_rules": "Discord only allows 6 rules for custom words, and this server has that many already. Delete one first in Server Settings → AutoMod.",
+    "invalid_pattern": "Discord rejected the pattern. It has to use the regex syntax of Rust, lookaheads like `(?=…)` and backreferences like `\\1` are not possible.",
+    "needs_manage_server": "I am missing the permission **Manage Server**. I need it to read and change AutoMod rules.",
+    "needs_timeout": "For timeouts I am missing the permission **Timeout Members**.",
+    "failed": "Discord rejected the change. Please try again later.",
+    "switch_failed": "⚠️ I could not switch the AutoMod rule of the word filter. Please do so by hand in Server Settings → AutoMod.",
+    "counts": "**Words:** {words} of {maxWords}\n**Regex patterns:** {patterns} of {maxPatterns}",
+    "inactive": "⚠️ The rule is turned off in the server settings under AutoMod and blocks nothing.",
+    "always_exempt": "People who can manage the server are never filtered.",
+    "none": "none",
+    "alerts": "Channel for reports",
+    "timeout": "Timeout",
+    "no_timeout": "No timeout",
+    "exempt_roles": "Exempt roles",
+    "exempt_channels": "Exempt channels",
+    "title": "Set up the word filter",
+    "intro": "Matching messages are always blocked. Every choice applies right away.",
+    "public_alerts": "⚠️ Everyone can see the channel for reports. It also shows the text of the blocked messages."
+  },
   "features": {
     "permission_denied": "You need administrator permissions for that.",
     "disabled": "This feature is turned off on this server.",
@@ -320,7 +352,8 @@
       "LOGGING": "Logs",
       "MODERATION_LOG": "Moderation log",
       "NOTIFICATIONS": "Notifications",
-      "ARCHIVE": "Archive"
+      "ARCHIVE": "Archive",
+      "WORDFILTER": "Word filter"
     },
     "about": {
       "MOD_TICKET": "Requests to the team",
@@ -331,7 +364,8 @@
       "LOGGING": "Messages in log channels",
       "MODERATION_LOG": "List of moderation actions",
       "NOTIFICATIONS": "News from YouTube and Twitch",
-      "ARCHIVE": "Archive channels"
+      "ARCHIVE": "Archive channels",
+      "WORDFILTER": "Block words and regex"
     },
     "result": {
       "RELEASED": "✅ Applied, the commands are updated. If you still see the old ones, reload Discord with Ctrl+R.",

@@ -8,6 +8,7 @@ import de.sparkarmy.service.feature.FeatureService.Result
 import de.sparkarmy.service.logging.LogMessageSender
 import de.sparkarmy.service.logging.LogMessages
 import de.sparkarmy.service.logging.LoggingService
+import de.sparkarmy.service.wordfilter.WordFilterManager
 import dev.freya02.botcommands.jda.ktx.coroutines.await
 import dev.freya02.botcommands.jda.ktx.messages.MessageCreate
 import io.github.freya022.botcommands.api.commands.annotations.Command
@@ -48,6 +49,7 @@ class FeaturesCommand(
     private val guildCacheView: GuildCacheView,
     private val loggingService: LoggingService,
     private val logMessageSender: LogMessageSender,
+    private val wordFilterManager: WordFilterManager,
     private val buttons: Buttons,
     private val selectMenus: SelectMenus
 ) : GuildApplicationCommandProvider {
@@ -161,11 +163,28 @@ class FeaturesCommand(
         val state = service.state(guild.idLong)
         // What was chosen is kept if the user can simply try again.
         val chosen = if (result == Result.FAILED || result == Result.BUSY) wanted else state.active
-        val notice = ctx.localizeUser("features.result.${result.name}")
+        // Changed: also names problems with the word filter, see below.
+        val notice = listOfNotNull(
+            ctx.localizeUser("features.result.${result.name}"),
+            if (result == Result.RELEASED) updateWordFilter(guild, ctx, shown.active, wanted) else null
+        ).joinToString("\n")
         event.hook.editOriginal(MessageEditData.fromCreateData(panel(ctx, state, chosen, notice)))
             .useComponentsV2().await()
 
         if (result == Result.RELEASED) afterRelease(guild, event.user.idLong, shown.active, wanted)
+    }
+
+    /**
+     * Added: Discord would keep filtering after the feature is turned off, so its rule is turned off as
+     * well. Returns what to tell the user if that did not work.
+     */
+    private suspend fun updateWordFilter(
+        guild: Guild, ctx: AppLocalizationContext, before: Set<GuildFeature>, after: Set<GuildFeature>
+    ): String? {
+        val active = GuildFeature.WORDFILTER in after
+        if (active == GuildFeature.WORDFILTER in before) return null
+        val problem = wordFilterManager.setActive(guild, active) ?: return null
+        return ctx.localizeUser("wordfilter.switch_failed") + " " + ctx.localizeUser(problem.key)
     }
 
     private suspend fun afterRelease(guild: Guild, userId: Long, before: Set<GuildFeature>, after: Set<GuildFeature>) {

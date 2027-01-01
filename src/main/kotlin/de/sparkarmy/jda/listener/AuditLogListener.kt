@@ -170,8 +170,11 @@ class AuditLogListener(
                 // Changed: removing a timeout is an action of its own now.
                 ModerationAction.TIMEOUT, ModerationAction.TIMEOUT_REMOVE ->
                     punishmentService.endActive(guildId, userId, PunishmentService.TIMEOUTS)
-                ModerationAction.ROLE_REMOVE ->
-                    punishmentService.endActive(guildId, userId, PunishmentService.MUTES, roleId = derived.roleId)
+                // Changed: also ends the warnings of a removed warn role, like a mute. The role came
+                // back when the member rejoined. The entries stay in the moderation log.
+                ModerationAction.ROLE_REMOVE -> punishmentService.endActive(
+                    guildId, userId, PunishmentService.MUTES + PunishmentService.WARNS, roleId = derived.roleId
+                )
                 else -> {}
             }
         }

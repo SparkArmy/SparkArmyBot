@@ -242,6 +242,22 @@ class AuditLogListenerTest {
     }
 
     @Test
+    fun `removing the warn role by hand ends all its warnings but keeps the entries`() = runBlocking<Unit> {
+        val warnings = List(2) { punish(ModerationAction.WARN, roleId = 3) }
+        val otherRole = punish(ModerationAction.WARN, roleId = 4)
+        val before = logged()
+
+        listener.onAuditLogEntryCreate(event(roleChange(), textChannel()))
+
+        assertEquals(listOf(true, true, false), (warnings + otherRole).map { ended(it) })
+        // Only these get their role back on rejoining.
+        val active = punishments.findActive(1L, 40L, PunishmentService.WARNS).map { it.id.value }
+        assertEquals(listOf(otherRole), active)
+        // The warnings are still listed, next to the three role changes.
+        assertEquals(before + 3, logged())
+    }
+
+    @Test
     fun `lifting a timeout by hand is saved and announced`() = runBlocking<Unit> {
         val channel = textChannel()
         logging.setLogChannel(1L, 20L, LogChannelType.MODERATION)

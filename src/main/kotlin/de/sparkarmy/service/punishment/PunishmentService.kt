@@ -189,7 +189,8 @@ class PunishmentService(private val dbContext: DBContext) {
         val BANS = setOf(ModerationAction.BAN, ModerationAction.TEMPBAN)
         val MUTES = setOf(ModerationAction.MUTE)
         val TIMEOUTS = setOf(ModerationAction.TIMEOUT)
-        private val WARNS = setOf(ModerationAction.WARN)
+        // Changed: no longer private, the audit log ends warnings as well.
+        val WARNS = setOf(ModerationAction.WARN)
 
         /** Actions which stay in force for some time, unlike e.g. a kick. */
         private val LASTING = BANS + MUTES + TIMEOUTS + WARNS

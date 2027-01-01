@@ -2,7 +2,9 @@ package de.sparkarmy.service.ticket
 
 import de.sparkarmy.data.DBContext
 import de.sparkarmy.database.entity.TicketEntity
+import de.sparkarmy.database.entity.TicketMultiPanelEntity
 import de.sparkarmy.database.entity.TicketPanelEntity
+import de.sparkarmy.database.table.TicketMultiPanels
 import de.sparkarmy.database.table.TicketPanels
 import de.sparkarmy.database.table.Tickets
 import de.sparkarmy.model.ticket.TicketMode
@@ -31,6 +33,19 @@ class TicketService(private val dbContext: DBContext) {
         val buttonLabel: String,
         val welcome: String? = null,
         val questions: List<String> = emptyList()
+    )
+
+    /** Added: one message which offers several panels, as buttons or as a [dropdown]. */
+    data class MultiPanel(
+        /** 0 until it is saved. */
+        val id: Long = 0,
+        val guildId: Long,
+        val channelId: Long,
+        val messageId: Long? = null,
+        val title: String,
+        val description: String,
+        val dropdown: Boolean = false,
+        val panelIds: Set<Long>
     )
 
     data class Ticket(
@@ -74,6 +89,38 @@ class TicketService(private val dbContext: DBContext) {
     /** Its tickets stay, they do not depend on the panel. */
     suspend fun deletePanel(id: Long) = dbContext.doTransaction {
         TicketPanelEntity.findById(id)?.delete()
+    }
+
+    suspend fun saveMultiPanel(multi: MultiPanel): MultiPanel = dbContext.doTransaction {
+        val row = (if (multi.id == 0L) null else TicketMultiPanelEntity.findById(multi.id))
+            ?: TicketMultiPanelEntity.new {
+                guildId = multi.guildId
+                channelId = multi.channelId
+                title = multi.title
+                description = multi.description
+                panelIds = join(multi.panelIds)
+            }
+        row.channelId = multi.channelId
+        row.messageId = multi.messageId
+        row.title = multi.title
+        row.description = multi.description
+        row.dropdown = multi.dropdown
+        row.panelIds = join(multi.panelIds)
+        row.flush()
+        row.toDto()
+    }
+
+    suspend fun findMultiPanel(id: Long, guildId: Long): MultiPanel? = dbContext.doTransaction {
+        TicketMultiPanelEntity.findById(id)?.takeIf { it.guildId == guildId }?.toDto()
+    }
+
+    suspend fun listMultiPanels(guildId: Long): List<MultiPanel> = dbContext.doTransaction {
+        TicketMultiPanelEntity.find { TicketMultiPanels.guildId eq guildId }.map { it.toDto() }.sortedBy { it.id }
+    }
+
+    /** Its panels stay. */
+    suspend fun deleteMultiPanel(id: Long) = dbContext.doTransaction {
+        TicketMultiPanelEntity.findById(id)?.delete()
     }
 
     suspend fun createTicket(panel: Panel, openerId: Long): Ticket = dbContext.doTransaction {
@@ -175,6 +222,17 @@ class TicketService(private val dbContext: DBContext) {
         buttonLabel = buttonLabel,
         welcome = welcome,
         questions = questions.orEmpty().lines().filter { it.isNotBlank() }
+    )
+
+    private fun TicketMultiPanelEntity.toDto() = MultiPanel(
+        id = id.value,
+        guildId = guildId,
+        channelId = channelId,
+        messageId = messageId,
+        title = title,
+        description = description,
+        dropdown = dropdown,
+        panelIds = split(panelIds)
     )
 
     private fun TicketEntity.toDto() = Ticket(

@@ -35,7 +35,9 @@ class FeatureComponentFilterTest {
     @Test
     fun `answers instead of the button while its feature is turned off`() {
         for (handler in listOf("Ticket: open", "Feedback: vote for", "ReactionRole: toggle")) assertNotNull(check(handler))
-        verify(exactly = 3) { event.replyUser("features.disabled", *anyVararg<Localization.Entry>()) }
+        // Added: the select menu of multi panels.
+        assertNotNull(check("Ticket: menu"))
+        verify(exactly = 4) { event.replyUser("features.disabled", *anyVararg<Localization.Entry>()) }
 
         active += listOf(GuildFeature.MOD_TICKET, GuildFeature.FEEDBACK, GuildFeature.REACTIONROLE)
         for (handler in listOf("Ticket: open", "Feedback: vote for", "ReactionRole: toggle")) assertNull(check(handler))

@@ -19,7 +19,9 @@ import io.github.freya022.botcommands.api.commands.application.slash.GuildSlashE
 import io.github.freya022.botcommands.api.components.Buttons
 import io.github.freya022.botcommands.api.components.annotations.ComponentData
 import io.github.freya022.botcommands.api.components.annotations.JDAButtonListener
+import io.github.freya022.botcommands.api.components.annotations.JDASelectMenuListener
 import io.github.freya022.botcommands.api.components.event.ButtonEvent
+import io.github.freya022.botcommands.api.components.event.StringSelectEvent
 import io.github.freya022.botcommands.api.core.entities.InputUser
 import io.github.freya022.botcommands.api.core.service.annotations.BService
 import io.github.freya022.botcommands.api.localization.annotations.LocalizationBundle
@@ -38,6 +40,7 @@ import net.dv8tion.jda.api.components.selections.EntitySelectMenu
 import net.dv8tion.jda.api.components.textinput.TextInputStyle
 import net.dv8tion.jda.api.entities.Member
 import net.dv8tion.jda.api.entities.Message
+import net.dv8tion.jda.api.events.interaction.component.GenericComponentInteractionCreateEvent
 import net.dv8tion.jda.api.interactions.InteractionHook
 import net.dv8tion.jda.api.utils.messages.MessageEditData
 import org.jetbrains.exposed.v1.core.eq
@@ -45,6 +48,9 @@ import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 
 /** Button of a panel, created by `/ticket-panel`. */
 internal const val TICKET_OPEN = "Ticket: open"
+
+/** Added: select menu of a multi panel, its values are the ids of the panels. */
+internal const val TICKET_MENU = "Ticket: menu"
 private const val JOIN = "Ticket: join"
 private const val CLAIM = "Ticket: claim"
 private const val ASSIGN = "Ticket: assign"
@@ -121,7 +127,22 @@ class TicketCommand(
         event: ButtonEvent,
         @ComponentData panelId: Long,
         @LocalizationBundle("EventMessages") localizationContext: AppLocalizationContext
+    ) = openPanel(event, panelId, localizationContext)
+
+    /** Added: the same with a select menu. */
+    @JDASelectMenuListener(TICKET_MENU)
+    suspend fun onMenu(
+        event: StringSelectEvent,
+        @LocalizationBundle("EventMessages") localizationContext: AppLocalizationContext
     ) {
+        openPanel(event, event.values.first().toLong(), localizationContext)
+        // Otherwise the choice stays selected, and whoever cancels the questions cannot choose it again.
+        event.message.editMessageComponents(event.message.components).useComponentsV2().queue(null) {
+            logger.debug { "The ticket menu in channel ${event.channel.id} could not be reset: $it" }
+        }
+    }
+
+    private suspend fun openPanel(event: GenericComponentInteractionCreateEvent, panelId: Long, localizationContext: AppLocalizationContext) {
         val guild = event.guild ?: return
         val panel = service.findPanel(panelId, guild.idLong)
         if (panel == null || panel.questions.isEmpty()) {

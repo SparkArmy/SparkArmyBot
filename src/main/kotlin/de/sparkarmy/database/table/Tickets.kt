@@ -20,6 +20,19 @@ object TicketPanels : IdTable<Long>("table_ticket_panel") {
     val questions = text("tkp_questions").nullable()
 }
 
+/** Table: table_ticket_multi_panel. Added, see V0.11.3.0 for the columns. */
+object TicketMultiPanels : IdTable<Long>("table_ticket_multi_panel") {
+    override val id = long("pk_tkm_id").entityId().autoIncrement()
+
+    val guildId = long("tkm_guild_id")
+    val channelId = long("tkm_channel_id")
+    val messageId = long("tkm_message_id").nullable()
+    val title = varchar("tkm_title", 100)
+    val description = varchar("tkm_description", 2000)
+    val dropdown = bool("tkm_dropdown").default(false)
+    val panelIds = text("tkm_panel_ids")
+}
+
 /** Table: table_ticket. Added, see V0.5.0.0 for the columns. */
 object Tickets : IdTable<Long>("table_ticket") {
     override val id = long("pk_tkt_id").entityId().autoIncrement()

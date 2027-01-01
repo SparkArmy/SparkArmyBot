@@ -1,5 +1,6 @@
 package de.sparkarmy.database.entity
 
+import de.sparkarmy.database.table.TicketMultiPanels
 import de.sparkarmy.database.table.TicketPanels
 import de.sparkarmy.database.table.Tickets
 import org.jetbrains.exposed.v1.core.dao.id.EntityID
@@ -22,6 +23,19 @@ class TicketPanelEntity(id: EntityID<Long>) : LongEntity(id) {
     var buttonLabel by TicketPanels.buttonLabel
     var welcome by TicketPanels.welcome
     var questions by TicketPanels.questions
+}
+
+/** Added: a message which offers several panels. */
+class TicketMultiPanelEntity(id: EntityID<Long>) : LongEntity(id) {
+    companion object : LongEntityClass<TicketMultiPanelEntity>(TicketMultiPanels)
+
+    var guildId by TicketMultiPanels.guildId
+    var channelId by TicketMultiPanels.channelId
+    var messageId by TicketMultiPanels.messageId
+    var title by TicketMultiPanels.title
+    var description by TicketMultiPanels.description
+    var dropdown by TicketMultiPanels.dropdown
+    var panelIds by TicketMultiPanels.panelIds
 }
 
 /** Added: a ticket. */

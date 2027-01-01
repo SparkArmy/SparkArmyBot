@@ -8,6 +8,7 @@ import de.sparkarmy.service.ticket.TicketManager.Problem
 import de.sparkarmy.service.ticket.TicketService.Panel
 import de.sparkarmy.testDb
 import io.mockk.every
+import io.mockk.slot
 import io.mockk.mockk
 import io.mockk.verify
 import io.mockk.verifyOrder
@@ -29,7 +30,11 @@ import net.dv8tion.jda.api.requests.restaction.AuditableRestAction
 import net.dv8tion.jda.api.requests.restaction.MessageCreateAction
 import net.dv8tion.jda.api.requests.restaction.PermissionOverrideAction
 import net.dv8tion.jda.api.requests.restaction.ThreadChannelAction
+import net.dv8tion.jda.api.exceptions.ErrorResponseException
+import net.dv8tion.jda.api.requests.ErrorResponse
+import net.dv8tion.jda.api.requests.restaction.MessageEditAction
 import net.dv8tion.jda.api.utils.messages.MessageCreateData
+import net.dv8tion.jda.api.utils.messages.MessageEditData
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -238,6 +243,84 @@ class TicketManagerTest {
         // Closed: nobody but the bot.
         assertTrue(manager.lock(guild, reload(ticket.id)))
         verify { openerAccess.deny(Permission.MESSAGE_SEND) }
+    }
+
+    // Added: multi panels.
+
+    private fun postedMessage(id: Long) {
+        val sent = mockk<Message> { every { idLong } returns id }
+        val action = mockk<MessageCreateAction> {
+            every { setAllowedMentions(any()) } returns this
+            every { submit(true) } returns done(sent)
+        }
+        every { panelChannel.sendMessage(any<MessageCreateData>()) } returns action
+    }
+
+    private fun multi(vararg panels: Panel) = TicketService.MultiPanel(
+        guildId = GUILD, channelId = PANEL_CHANNEL, title = "Help", description = "text",
+        panelIds = panels.mapTo(linkedSetOf()) { it.id }
+    )
+
+    @Test
+    fun `a multi panel is posted once, then changed`() = runBlocking<Unit> {
+        postedMessage(50L)
+        val edited = slot<MessageEditData>()
+        val edit = mockk<MessageEditAction> {
+            every { setAllowedMentions(any()) } returns this
+            every { submit(true) } returns done(mockk())
+        }
+        every { panelChannel.editMessageById(50L, capture(edited)) } returns edit
+        val saved = service.saveMultiPanel(multi(panel(), panel()))
+        val rows = List(7) { Button.primary("id$it", "label$it") }.chunked(5)
+
+        assertTrue(manager.publishMultiPanel(guild, saved, rows))
+        val stored = service.findMultiPanel(saved.id, GUILD)!!
+        assertEquals(saved.copy(messageId = 50L), stored)
+        assertNull(service.findMultiPanel(saved.id, GUILD + 1))
+
+        assertTrue(manager.publishMultiPanel(guild, stored.copy(title = "New"), rows))
+        verify(exactly = 1) { panelChannel.sendMessage(any<MessageCreateData>()) }
+        val json = edited.captured.toData().toString()
+        assertTrue("New" in json && "label0" in json && "label6" in json)
+    }
+
+    @Test
+    fun `panels of a multi panel lose their message and do not get it back by editing`() = runBlocking<Unit> {
+        postedMessage(51L)
+        val deletion = mockk<AuditableRestAction<Void>> { every { submit(true) } returns CompletableFuture.completedFuture(null) }
+        every { panelChannel.deleteMessageById(any<Long>()) } returns deletion
+        val button = Button.primary("a", "a")
+        val panel = panel()
+        assertTrue(manager.publishPanel(guild, panel, button))
+        val multi = service.saveMultiPanel(multi(panel, panel()))
+
+        manager.hidePanel(guild, service.findPanel(panel.id, GUILD)!!)
+        verify(exactly = 1) { panelChannel.deleteMessageById(51L) }
+        assertTrue(manager.publishPanel(guild, service.findPanel(panel.id, GUILD)!!, button))
+        // Deleted by hand while the modal was open.
+        val unknown = mockk<ErrorResponseException> { every { errorResponse } returns ErrorResponse.UNKNOWN_MESSAGE }
+        val edit = mockk<MessageEditAction> {
+            every { setAllowedMentions(any()) } returns this
+            every { submit(true) } returns CompletableFuture.failedFuture(unknown)
+        }
+        every { panelChannel.editMessageById(51L, any<MessageEditData>()) } returns edit
+        assertTrue(manager.publishPanel(guild, panel.copy(messageId = 51L), button))
+        verify(exactly = 1) { panelChannel.sendMessage(any<MessageCreateData>()) }
+        assertNull(service.findPanel(panel.id, GUILD)!!.messageId)
+
+        // Without the multi panel nobody could open tickets any more.
+        manager.deleteMultiPanel(guild, multi)
+        assertTrue(manager.publishPanel(guild, service.findPanel(panel.id, GUILD)!!, button))
+        verify(exactly = 2) { panelChannel.sendMessage(any<MessageCreateData>()) }
+    }
+
+    @Test
+    fun `equal button labels are replaced by the titles`() = runBlocking<Unit> {
+        val panel = panel()
+        val labels = TicketMessages.buttonLabels(
+            listOf(panel.copy(title = "A"), panel.copy(title = "B".repeat(100), buttonLabel = "OPEN"), panel.copy(buttonLabel = "Report"))
+        )
+        assertEquals(listOf("A", "B".repeat(80), "Report"), labels)
     }
 
     private companion object {

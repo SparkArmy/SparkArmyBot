@@ -7,6 +7,7 @@ import de.sparkarmy.service.logging.LogMessages
 import de.sparkarmy.service.logging.LogMessages.TicketEvent
 import de.sparkarmy.service.logging.LoggingService
 import de.sparkarmy.service.persistence.PersistenceService
+import de.sparkarmy.service.ticket.TicketService.MultiPanel
 import de.sparkarmy.service.ticket.TicketService.Panel
 import de.sparkarmy.service.ticket.TicketService.Ticket
 import dev.freya02.botcommands.jda.ktx.coroutines.await
@@ -107,12 +108,17 @@ class TicketManager(
     /**
      * Updates the message of [panel], or posts it if there is none (any more). Returns false if
      * that failed.
+     *
+     * Changed: a panel without a message stays that way while it is part of a multi panel.
      */
     suspend fun publishPanel(guild: Guild, panel: Panel, button: ActionRowChildComponent): Boolean {
         val channel = guild.getTextChannelById(panel.channelId) ?: return false
         val message = TicketMessages.panel(panel, button)
         return try {
-            if (panel.messageId == null || !editMessage(channel, panel.messageId, message)) {
+            if (panel.messageId != null && editMessage(channel, panel.messageId, message)) return true
+            if (service.listMultiPanels(guild.idLong).any { panel.id in it.panelIds }) {
+                if (panel.messageId != null) service.savePanel(panel.copy(messageId = null))
+            } else {
                 val sent = channel.sendMessage(message).setAllowedMentions(emptyList<Message.MentionType>()).await()
                 service.savePanel(panel.copy(messageId = sent.idLong))
             }
@@ -136,13 +142,45 @@ class TicketManager(
 
     suspend fun deletePanel(guild: Guild, panel: Panel) {
         service.deletePanel(panel.id)
+        panel.messageId?.let { deleteMessage(guild, panel.channelId, it) }
+    }
+
+    /** Changed: shared with multi panels. Returns false if the message still exists. */
+    private suspend fun deleteMessage(guild: Guild, channelId: Long, messageId: Long): Boolean = try {
+        guild.getTextChannelById(channelId)?.deleteMessageById(messageId)?.await()
+        true
+    } catch (e: Exception) {
+        if (e is CancellationException) throw e
+        logger.info { "Message of a ticket panel in channel $channelId could not be deleted: $e" }
+        (e as? ErrorResponseException)?.errorResponse == ErrorResponse.UNKNOWN_MESSAGE
+    }
+
+    /** Added: removes only the message of [panel], because a multi panel offers it now. */
+    suspend fun hidePanel(guild: Guild, panel: Panel) {
         val messageId = panel.messageId ?: return
-        try {
-            guild.getTextChannelById(panel.channelId)?.deleteMessageById(messageId)?.await()
+        if (deleteMessage(guild, panel.channelId, messageId)) service.savePanel(panel.copy(messageId = null))
+    }
+
+    /** Added: like [publishPanel]. [rows] are the buttons or the select menu. */
+    suspend fun publishMultiPanel(guild: Guild, multi: MultiPanel, rows: List<List<ActionRowChildComponent>>): Boolean {
+        val channel = guild.getTextChannelById(multi.channelId) ?: return false
+        val message = TicketMessages.multiPanel(multi, rows)
+        return try {
+            if (multi.messageId == null || !editMessage(channel, multi.messageId, message)) {
+                val sent = channel.sendMessage(message).setAllowedMentions(emptyList<Message.MentionType>()).await()
+                service.saveMultiPanel(multi.copy(messageId = sent.idLong))
+            }
+            true
         } catch (e: Exception) {
             if (e is CancellationException) throw e
-            logger.info { "Message of deleted ticket panel ${panel.id} could not be deleted: $e" }
+            logger.warn { "Failed to publish ticket multi panel ${multi.id} in guild ${guild.idLong}: $e" }
+            false
         }
+    }
+
+    suspend fun deleteMultiPanel(guild: Guild, multi: MultiPanel) {
+        service.deleteMultiPanel(multi.id)
+        multi.messageId?.let { deleteMessage(guild, multi.channelId, it) }
     }
 
     /** [answers] are pairs of question and answer. */

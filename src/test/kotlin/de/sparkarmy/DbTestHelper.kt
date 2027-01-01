@@ -224,6 +224,19 @@ fun testDb(): DBContext {
                     tkp_questions TEXT
                 )
             """.trimIndent())
+            // Added: as in V0.11.3.0.
+            stmt.execute("""
+                CREATE TABLE IF NOT EXISTS table_ticket_multi_panel (
+                    pk_tkm_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                    tkm_guild_id BIGINT NOT NULL,
+                    tkm_channel_id BIGINT NOT NULL,
+                    tkm_message_id BIGINT,
+                    tkm_title VARCHAR(100) NOT NULL,
+                    tkm_description VARCHAR(2000) NOT NULL,
+                    tkm_dropdown BOOLEAN NOT NULL DEFAULT FALSE,
+                    tkm_panel_ids TEXT NOT NULL
+                )
+            """.trimIndent())
             stmt.execute("""
                 CREATE TABLE IF NOT EXISTS table_ticket (
                     pk_tkt_id BIGINT AUTO_INCREMENT PRIMARY KEY,

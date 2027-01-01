@@ -1,5 +1,6 @@
 package de.sparkarmy.jda.interaction
 
+import de.sparkarmy.jda.interaction.slash.ticket.TICKET_MENU
 import de.sparkarmy.jda.interaction.slash.ticket.TICKET_OPEN
 import de.sparkarmy.model.GuildFeature
 import de.sparkarmy.service.feature.FeatureService
@@ -36,7 +37,8 @@ class FeatureComponentFilter(private val service: FeatureService) : ComponentInt
         /** The feature a button needs, by the name of its handler, or null if it always works. */
         internal fun featureOf(handlerName: String?): GuildFeature? = when {
             handlerName == null -> null
-            handlerName == TICKET_OPEN -> GuildFeature.MOD_TICKET
+            // Changed: also the select menu of multi panels.
+            handlerName == TICKET_OPEN || handlerName == TICKET_MENU -> GuildFeature.MOD_TICKET
             handlerName.startsWith("Feedback: ") -> GuildFeature.FEEDBACK
             handlerName.startsWith("ReactionRole: ") -> GuildFeature.REACTIONROLE
             else -> null

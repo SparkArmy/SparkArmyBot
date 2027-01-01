@@ -128,7 +128,8 @@ class HoneypotListener(
             return
         }
         // Changed: both messages do not name the user any more (GDPR). If it worked, the moderation log does.
-        logger.info { "Honeypot action executed: $action in channel ${config.channelId}" }
+        // Changed: only for debugging, as it is posted to the log channel and a raid would flood the console.
+        logger.debug { "Honeypot action executed: $action in channel ${config.channelId}" }
 
         // Satisfy FK constraints before writing the moderation log row.
         persistenceService.ensureGuild(guild.idLong)

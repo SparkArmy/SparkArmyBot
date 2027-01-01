@@ -164,7 +164,8 @@ class ReactionRoleListener(
         @ComponentData reactionRoleId: Long,
         @LocalizationBundle("EventMessages") localizationContext: AppLocalizationContext
     ) {
-        logger.info { "Received a reaction-role: $reactionRoleId" }
+        // Changed: only for debugging, this happens with every click.
+        logger.debug { "Received a reaction-role: $reactionRoleId" }
 
         val hook = event.deferReply().setEphemeral(true).await()
         toggleRole(event, reactionRoleId, hook, localizationContext)
@@ -177,7 +178,8 @@ class ReactionRoleListener(
         localizationContext: AppLocalizationContext
     ) {
 
-        logger.info { "Start fun toggleRole" }
+        // Changed: only for debugging, as above.
+        logger.debug { "Start fun toggleRole" }
 
         val guild = event.guild ?: run {
             hook.editOriginal(ReactionRoleLocalization.toggleGuildOnly(localizationContext)).queue()
